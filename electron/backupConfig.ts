@@ -17,7 +17,7 @@ export interface BackupConfig {
     pruneStaleFiles: boolean;
     /** When true, delete destination copies dropped for insufficient disk space. Default false. */
     pruneDroppedForSpace: boolean;
-    /** @deprecated Ignored — reserve is computed from manifest size vs volume capacity. */
+    /** Fraction of destination capacity to keep free (0–0.5). New copies stop at this buffer. */
     reserveFraction: number;
     /** Include curated picks (pick_status=1 / Green|Blue|Purple) even below minScore. */
     includeCurated: boolean;

@@ -445,7 +445,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                             Free: <strong>{formatBytes(targetInfo.freeBytes)}</strong> of{' '}
                                             <strong>{formatBytes(targetInfo.capacityBytes)}</strong>
                                             {targetInfo.usableBytes != null && (
-                                                <> (usable ~{formatBytes(targetInfo.usableBytes)})</>
+                                                <> (usable ~{formatBytes(targetInfo.usableBytes)}
+                                                    {targetInfo.freeBufferBytes ? <>, keeping {formatBytes(targetInfo.freeBufferBytes)} free</> : null})</>
                                             )}
                                             {capacityUsedPct != null && (
                                                 <div style={{

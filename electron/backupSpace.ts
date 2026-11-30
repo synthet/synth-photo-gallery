@@ -9,8 +9,14 @@ import type { BackupManifest, BackupManifestEntry, ScoredImageForBackup } from '
 import { selectWithMmrBudget, type MmrItem } from './backupDiversity';
 import type { PlacementTier } from './backupDistribution';
 
-/** @deprecated Budgeting uses {@link computeManifestReserveFraction} instead. */
+/** Default fraction of volume capacity kept free on a backup destination (`backup.reserveFraction`). */
 export const BACKUP_BUFFER_FRACTION = 0.02;
+
+/** Clamp a keep-free fraction to [0, 0.5]. */
+export function clampFreeBufferFraction(value: number): number {
+    if (!Number.isFinite(value)) return 0;
+    return Math.min(0.5, Math.max(0, value));
+}
 
 /** Sum of `size` fields across manifest rows. */
 export function sumManifestBytes(images: readonly { size?: number }[]): number {
@@ -34,21 +40,27 @@ export function computeManifestReserveFraction(
 
 /**
  * Byte budget for new backup copies after honoring manifest-committed space.
- * Capped by actual free space on the volume.
+ * Capped by actual free space on the volume minus a keep-free buffer
+ * (`freeBufferFraction` of capacity). Items fully on the destination (image + XMP)
+ * never consume this budget. Partially present items (image without XMP) compete for it,
+ * so with `pruneDroppedForSpace` / `rotateLowScores` on, a larger buffer can drop them.
+ * Unknown capacity → no buffer.
  */
 export function computeBackupUsableBytes(
     freeBytes: number,
     capacityBytes: number,
     manifestBytes: number,
-): { usableBytes: number; reserveFraction: number } {
+    freeBufferFraction = 0,
+): { usableBytes: number; reserveFraction: number; freeBufferBytes: number } {
     const reserveFraction = computeManifestReserveFraction(manifestBytes, capacityBytes);
     if (!Number.isFinite(capacityBytes) || capacityBytes <= 0 || capacityBytes >= Number.MAX_SAFE_INTEGER) {
-        return { usableBytes: Math.max(0, freeBytes), reserveFraction: 0 };
+        return { usableBytes: Math.max(0, freeBytes), reserveFraction: 0, freeBufferBytes: 0 };
     }
+    const freeBufferBytes = capacityBytes * clampFreeBufferFraction(freeBufferFraction);
     const reservedBytes = capacityBytes * reserveFraction;
     const remainingCapacity = Math.max(0, capacityBytes - reservedBytes);
-    const usableBytes = Math.max(0, Math.min(freeBytes, remainingCapacity));
-    return { usableBytes, reserveFraction };
+    const usableBytes = Math.max(0, Math.min(freeBytes - freeBufferBytes, remainingCapacity));
+    return { usableBytes, reserveFraction, freeBufferBytes };
 }
 
 /** Image extensions recognized by backup destination scans (shared with prebuild script). */
@@ -601,10 +613,15 @@ export async function selectPlanProportional(
     planned: BackupPlannedItem[],
     freeBytes: number,
     capacityBytes: number,
-    options: SelectPlanOptions & { manifestBytes?: number } = {},
+    options: SelectPlanOptions & { manifestBytes?: number; freeBufferFraction?: number } = {},
 ): Promise<{ selected: BackupPlannedItem[]; droppedRelPaths: string[] }> {
     const manifestBytes = options.manifestBytes ?? 0;
-    const { usableBytes } = computeBackupUsableBytes(freeBytes, capacityBytes, manifestBytes);
+    const { usableBytes } = computeBackupUsableBytes(
+        freeBytes,
+        capacityBytes,
+        manifestBytes,
+        options.freeBufferFraction ?? 0,
+    );
 
     // Separate skip-copy (both image + xmp already on disk) from need-copy.
     const skipItems: BackupPlannedItem[] = [];

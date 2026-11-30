@@ -44,7 +44,7 @@ flowchart LR
 | `pairBatchSize` | `500` | Max IDs per pgvector pair-query batch |
 | `pruneStaleFiles` | **`false`** | When true, delete destination files no longer in the current plan (mirror mode) |
 | `pruneDroppedForSpace` | **`false`** | When true, delete destination copies dropped for insufficient disk space |
-| `reserveFraction` | *(computed)* | **Derived at run time:** `manifestBytes / capacityBytes`. Existing backup size is reserved; only the remainder (capped by free space) is available for new copies. The `backup.reserveFraction` config key is ignored. |
+| `reserveFraction` | `0.02` | **Keep-free buffer:** fraction of destination capacity (clamped 0–0.5) left free. New copies are budgeted from `free − capacity × reserveFraction`, further capped by `capacity − manifestBytes`. Items fully on the destination (image + XMP) never consume the budget; partially present ones can be dropped for space (and deleted only if `pruneDroppedForSpace` is on). No buffer when capacity is unknown. |
 | `includeCurated` | **`true`** | Include curated picks below `minScore`; exempt picks from near-dupe trim |
 | `rotateLowScores` | **`false`** | Opt-in: evict lower-scoring residents to admit higher-scoring drops |
 | `rotateScoreMargin` | `0.05` | Incoming must beat resident score by this margin to rotate |

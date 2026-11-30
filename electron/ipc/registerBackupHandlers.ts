@@ -162,8 +162,16 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         freeBytes: number,
         capacityBytes: number,
         manifestBytes: number,
-    ): number {
-        return computeBackupUsableBytes(freeBytes, capacityBytes, manifestBytes).usableBytes;
+    ): { usableBytes: number; freeBufferBytes: number } {
+        const appConfig = loadAppConfig(resolveConfigPath(getConfigPath(electronDirname)));
+        const backupConfig = loadBackupConfig(appConfig.backup as Record<string, unknown> | undefined);
+        const { usableBytes, freeBufferBytes } = computeBackupUsableBytes(
+            freeBytes,
+            capacityBytes,
+            manifestBytes,
+            backupConfig.reserveFraction,
+        );
+        return { usableBytes, freeBufferBytes };
     }
 
     function buildManifestIndex(manifest: BackupManifest): Map<string, number> {
@@ -282,6 +290,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             {
                 diversityLambda: backupConfig.diversityLambda,
                 manifestBytes,
+                freeBufferFraction: backupConfig.reserveFraction,
             },
         );
 
@@ -353,7 +362,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
 
         const manifestPath = path.join(targetPath, 'manifest.json');
         if (!fs.existsSync(manifestPath)) {
-            const usableBytes = computeUsableBytes(freeBytes, capacityBytes, 0);
+            const { usableBytes, freeBufferBytes } = computeUsableBytes(freeBytes, capacityBytes, 0);
             return {
                 exists: false,
                 imageCount: 0,
@@ -362,6 +371,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 freeBytes,
                 capacityBytes,
                 usableBytes,
+                freeBufferBytes,
                 lastBackupSessionAt,
                 driveOrdinal: null,
                 fleetSize: null,
@@ -372,7 +382,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             const content = await fs.promises.readFile(manifestPath, 'utf8');
             const manifest = JSON.parse(content) as BackupManifest;
             const manifestBytes = sumManifestBytes(manifest.images);
-            const usableBytes = computeUsableBytes(freeBytes, capacityBytes, manifestBytes);
+            const { usableBytes, freeBufferBytes } = computeUsableBytes(freeBytes, capacityBytes, manifestBytes);
             // Raw declared values, not `resolveFleet`: the modal edits what is on the drive,
             // so it must show what the manifest actually says even if config disables sharding.
             return {
@@ -383,6 +393,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 freeBytes,
                 capacityBytes,
                 usableBytes,
+                freeBufferBytes,
                 lastBackupSessionAt,
                 driveOrdinal: manifest.driveOrdinal ?? null,
                 fleetSize: manifest.fleetSize ?? null,
@@ -758,6 +769,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 {
                     diversityLambda: backupConfig.diversityLambda,
                     manifestBytes,
+                    freeBufferFraction: backupConfig.reserveFraction,
                     onMmrProgress: (picked, candidates) => sendProgress({
                         phase: 'calculating',
                         current: picked,

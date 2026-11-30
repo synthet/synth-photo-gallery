@@ -128,10 +128,11 @@ export async function buildBackupPlan(options: BackupPlanBuildOptions): Promise<
     const totalImages = allScored.length;
     log.stage('scored images loaded', { images: totalImages });
 
-    const { usableBytes: usableEstimate, reserveFraction } = computeBackupUsableBytes(
+    const { usableBytes: usableEstimate, reserveFraction, freeBufferBytes } = computeBackupUsableBytes(
         freeBytes,
         capacityBytes,
         manifestBytes,
+        backupConfig.reserveFraction,
     );
 
     const samplePaths = allScored.map((img) => toWindowsLocalFsPath(img.path));
@@ -168,6 +169,7 @@ export async function buildBackupPlan(options: BackupPlanBuildOptions): Promise<
         alreadyAtDestination: presentCount,
         budgetCandidates,
         manifestReserveFraction: reserveFraction.toFixed(3),
+        freeBufferGiB: (freeBufferBytes / 1024 ** 3).toFixed(1),
         roughFillRatio: roughFillRatio.toFixed(3),
         fleetFillRatio: fleetFillRatio.toFixed(3),
         fleet: `${fleet.ordinal}/${fleet.size}`,

@@ -373,6 +373,8 @@ export interface BackupTargetInfo {
     freeBytes?: number | null;
     capacityBytes?: number | null;
     usableBytes?: number | null;
+    /** Space kept free on the destination (`backup.reserveFraction` × capacity). */
+    freeBufferBytes?: number | null;
     /** Present when target resolves to a known drive session with prior backup. */
     lastBackupSessionAt?: string | null;
     /** Fleet position declared by this destination's manifest (null when standalone). */

@@ -118,6 +118,7 @@ describe('computeBackupUsableBytes', () => {
         expect(computeBackupUsableBytes(500_000, cap, 0)).toEqual({
             usableBytes: 500_000,
             reserveFraction: 0,
+            freeBufferBytes: 0,
         });
     });
 
@@ -126,6 +127,7 @@ describe('computeBackupUsableBytes', () => {
         expect(computeBackupUsableBytes(500_000, cap, manifest)).toEqual({
             usableBytes: 400_000,
             reserveFraction: 0.6,
+            freeBufferBytes: 0,
         });
     });
 
@@ -133,6 +135,31 @@ describe('computeBackupUsableBytes', () => {
         expect(computeBackupUsableBytes(1_000, cap, cap)).toEqual({
             usableBytes: 0,
             reserveFraction: 1,
+            freeBufferBytes: 0,
+        });
+    });
+
+    it('keeps a free-space buffer of capacity × fraction', () => {
+        expect(computeBackupUsableBytes(500_000, cap, 0, 0.02)).toEqual({
+            usableBytes: 480_000,
+            reserveFraction: 0,
+            freeBufferBytes: 20_000,
+        });
+    });
+
+    it('returns zero when free space is already inside the buffer', () => {
+        expect(computeBackupUsableBytes(10_000, cap, 0, 0.02).usableBytes).toBe(0);
+    });
+
+    it('clamps the buffer fraction to 0.5', () => {
+        expect(computeBackupUsableBytes(900_000, cap, 0, 0.9).freeBufferBytes).toBe(500_000);
+    });
+
+    it('applies no buffer when capacity is unknown', () => {
+        expect(computeBackupUsableBytes(500_000, Number.MAX_SAFE_INTEGER, 0, 0.02)).toEqual({
+            usableBytes: 500_000,
+            reserveFraction: 0,
+            freeBufferBytes: 0,
         });
     });
 });
@@ -197,6 +224,20 @@ describe('selectPlanProportional', () => {
         );
         expect(selected.map(p => p.relPath)).toContain('a/1.jpg');
         expect(droppedRelPaths).toContain('a/2.jpg');
+    });
+
+    it('free-space buffer limits new copies but never drops items fully on disk', async () => {
+        const items = [
+            plan(1, 0.9, 100, 'a', { skipCopy: true, skipCopyXmp: true }),
+            plan(2, 0.5, 100, 'a'),
+        ];
+        // 2% of 1 MB = 20 KB buffer: item 2 (100 B) only fits when free ≥ buffer + 100 B.
+        const tight = await selectPlanProportional(items, 20_050, capacity, { freeBufferFraction: 0.02 });
+        expect(tight.selected.map(p => p.relPath)).toEqual(['a/1.jpg']);
+        expect(tight.droppedRelPaths).toEqual(['a/2.jpg']);
+        const roomy = await selectPlanProportional(items, 20_200, capacity, { freeBufferFraction: 0.02 });
+        expect(roomy.selected).toHaveLength(2);
+        expect(roomy.droppedRelPaths).toEqual([]);
     });
 
     it('includes XMP sidecar size in budget', async () => {
