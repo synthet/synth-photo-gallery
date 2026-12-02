@@ -24,6 +24,7 @@ import { registerBackupHandlers } from './ipc/registerBackupHandlers';
 import { registerSyncHandlers } from './ipc/registerSyncHandlers';
 import { registerImportHandlers } from './ipc/registerImportHandlers';
 import { registerExportHandlers } from './ipc/registerExportHandlers';
+import { isSafeLocalPath } from './ipc/safeLocalPath';
 import { isServableMediaPath } from './fsMetadataHelpers';
 import { registerNefFsHandlers } from './ipc/registerNefFsHandlers';
 import { registerStudyHandlers } from './ipc/registerStudyHandlers';
@@ -521,9 +522,13 @@ async function startFullApplication(): Promise<void> {
 
     ipcMain.handle(
         'export:exif',
-        wrapIpcHandler(async (_, filePath?: unknown) =>
-            exportExifForCurrentImage(typeof filePath === 'string' && filePath.trim() ? filePath : undefined),
-        ),
+        wrapIpcHandler(async (_, filePath?: unknown) => {
+            if (typeof filePath !== 'string' || !filePath.trim()) return exportExifForCurrentImage(undefined);
+            if (!isSafeLocalPath(filePath)) {
+                throw new Error('filePath must be an absolute local path without ".." segments');
+            }
+            return exportExifForCurrentImage(filePath);
+        }),
     );
 
 

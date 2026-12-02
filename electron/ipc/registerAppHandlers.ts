@@ -1,7 +1,7 @@
-import path from 'path';
 import type { IpcMain } from 'electron';
 import type { ExportImageContext } from '../types';
 import { revealInExplorer } from '../revealInExplorer';
+import { isSafeLocalPath } from './safeLocalPath';
 import { wrapIpcHandler } from './wrapIpcHandler';
 
 export type AppHandlersDeps = {
@@ -21,13 +21,6 @@ export type AppHandlersDeps = {
     setShowFocusPoint: (show: boolean) => void;
     rebuildApplicationMenu: () => void;
 };
-
-/** Absolute, no `..` segment, and not a UNC path (opening one makes Windows connect over SMB). */
-function isSafeSelectionPath(filePath: unknown): filePath is string {
-    if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return false;
-    if (/^[\\/]{2}/.test(filePath)) return false;
-    return !filePath.split(/[\\/]/).includes('..');
-}
 
 export function registerAppHandlers(deps: AppHandlersDeps): void {
     const { ipcMain, rebuildApplicationMenu } = deps;
@@ -73,7 +66,7 @@ export function registerAppHandlers(deps: AppHandlersDeps): void {
     });
 
     ipcMain.handle('app:set-selection-path', async (_, filePath: unknown) => {
-        if (filePath !== null && !isSafeSelectionPath(filePath)) {
+        if (filePath !== null && !isSafeLocalPath(filePath)) {
             throw new Error('filePath must be an absolute local path without ".." segments, or null');
         }
         deps.setSelectionPath(filePath);
@@ -84,8 +77,8 @@ export function registerAppHandlers(deps: AppHandlersDeps): void {
     ipcMain.handle(
         'app:reveal-in-explorer',
         wrapIpcHandler(async (_, filePath: unknown) => {
-            if (typeof filePath !== 'string' || !filePath.trim()) {
-                throw new Error('filePath must be a non-empty string');
+            if (!isSafeLocalPath(filePath)) {
+                throw new Error('filePath must be an absolute local path without ".." segments');
             }
             revealInExplorer(filePath);
             return true;
