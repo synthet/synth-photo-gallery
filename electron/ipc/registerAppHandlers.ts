@@ -22,6 +22,13 @@ export type AppHandlersDeps = {
     rebuildApplicationMenu: () => void;
 };
 
+/** Absolute, no `..` segment, and not a UNC path (opening one makes Windows connect over SMB). */
+function isSafeSelectionPath(filePath: unknown): filePath is string {
+    if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) return false;
+    if (/^[\\/]{2}/.test(filePath)) return false;
+    return !filePath.split(/[\\/]/).includes('..');
+}
+
 export function registerAppHandlers(deps: AppHandlersDeps): void {
     const { ipcMain, rebuildApplicationMenu } = deps;
 
@@ -66,8 +73,8 @@ export function registerAppHandlers(deps: AppHandlersDeps): void {
     });
 
     ipcMain.handle('app:set-selection-path', async (_, filePath: unknown) => {
-        if (filePath !== null && (typeof filePath !== 'string' || !path.isAbsolute(filePath))) {
-            throw new Error('filePath must be an absolute path or null');
+        if (filePath !== null && !isSafeSelectionPath(filePath)) {
+            throw new Error('filePath must be an absolute local path without ".." segments, or null');
         }
         deps.setSelectionPath(filePath);
         rebuildApplicationMenu();

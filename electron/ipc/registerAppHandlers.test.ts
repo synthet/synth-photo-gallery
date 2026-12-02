@@ -31,7 +31,11 @@ describe('app:set-selection-path', () => {
 
     it.each([
         ['a relative path', 'Photos/2026'],
-        ['a parent traversal', '../secrets'],
+        ['a relative parent traversal', '../secrets'],
+        ['an absolute path with a parent traversal', '/mnt/d/Photos/../../etc'],
+        ['a Windows path with a parent traversal', 'C:\\Photos\\..\\..\\Windows'],
+        ['a UNC path', '\\\\host\\share\\x'],
+        ['a forward-slash UNC path', '//host/share/x'],
         ['an empty string', ''],
         ['a non-string', 42],
         ['undefined', undefined],
