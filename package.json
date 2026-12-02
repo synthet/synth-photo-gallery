@@ -1,7 +1,7 @@
 {
   "name": "electron-gallery",
   "private": true,
-  "version": "7.32.0",
+  "version": "7.33.0",
   "description": "Driftara Gallery — desktop app for Vexlum Scoring libraries",
   "author": "Driftara Gallery",
   "main": "dist-electron/main.js",
@@ -54,7 +54,7 @@
     ]
   },
   "dependencies": {
-    "@synthet/image-scoring-design": "github:synthet/image-scoring-ui#v1.3.0",
+    "@synthet/synth-photo-design": "github:synthet/synth-photo-design#v2.0.0",
     "@types/express": "^5.0.6",
     "electron-is-dev": "^3.0.1",
     "exiftool-vendored": "^35.11.0",

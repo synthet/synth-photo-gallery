@@ -429,7 +429,7 @@ function createHttpBridge(): Window['electron'] {
 
         onShowBoundingBoxChanged: browserBoundingBox.subscribe,
 
-        // Eye keypoints are an Electron-only diagnostic overlay (View > Eyes).
+        // Eye keypoints overlay (View > Eyes in the desktop app; viewer button or key 3 here).
         getShowEyes: browserEyes.get,
         setShowEyes: browserEyes.set,
 
@@ -442,7 +442,9 @@ function createHttpBridge(): Window['electron'] {
 
         onShowFocusPointChanged: browserFocusPoint.subscribe,
 
-        getEyeKeypoints: () => Promise.resolve({}),
+        getEyeKeypoints: (ids: number[]) =>
+            ids.length === 0 ? Promise.resolve({}) : get('/db/eye-keypoints', { ids: ids.join(',') }),
+        getHeadGeometry: (imageId: number) => get(`/db/image/${imageId}/head-geometry`),
 
         selectDirectory: () => Promise.resolve(null),
 
@@ -622,6 +624,7 @@ const FOLDER_TOP_STUBS: Partial<Record<keyof Window['electron'], (...args: unkno
     getImageDetails: () => Promise.resolve(null),
     getImagePhaseStatuses: () => Promise.resolve([]),
     getEyeKeypoints: () => Promise.resolve({}),
+    getHeadGeometry: () => Promise.resolve({ geometry: null, reason: 'folder mode' }),
     getImageEvidence: () => Promise.resolve(null),
     exportEvidencePack: () => Promise.reject(new Error('folder mode')),
     updateImageDetails: () => Promise.resolve(false),
