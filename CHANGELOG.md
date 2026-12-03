@@ -5,6 +5,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 ## [Unreleased]
 
 ### Fixed
+- **Revealing and exporting files** (#300): Reveal in Explorer and Export EXIF now refuse a path that isn't absolute, contains a `..` segment or points at a network share, like folder selection does.
 - **Folder selection errors** (#118, #120): The app now rejects a selection path that isn't absolute, contains a `..` segment or points at a network share, and logs a failed update instead of hiding it, so the File menu's state can be diagnosed.
 
 ## [7.33.0] — 2026-11-21

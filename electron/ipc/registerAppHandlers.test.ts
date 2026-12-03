@@ -45,3 +45,35 @@ describe('app:set-selection-path', () => {
         expect(rebuildApplicationMenu).not.toHaveBeenCalled();
     });
 });
+
+describe('app:reveal-in-explorer', () => {
+    let reveal: (filePath: unknown) => Promise<unknown>;
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
+        const ipcMain = { handle: (channel: string, fn: never) => handlers.set(channel, fn) } as unknown as IpcMain;
+        registerAppHandlers({ ipcMain, rebuildApplicationMenu: vi.fn() } as unknown as AppHandlersDeps);
+        reveal = (filePath) => handlers.get('app:reveal-in-explorer')!({}, filePath);
+    });
+
+    it('reveals an absolute local path', async () => {
+        const { shell } = await import('electron');
+        const target = path.resolve('Photos', '2026', 'a.nef');
+        await expect(reveal(target)).resolves.toEqual({ ok: true, data: true });
+        expect(shell.showItemInFolder).toHaveBeenCalledWith(target);
+    });
+
+    it.each([
+        ['a relative path', 'Photos/a.nef'],
+        ['an absolute path with a parent traversal', '/mnt/d/Photos/../../etc/passwd'],
+        ['a UNC path', '\\\\host\\share\\a.nef'],
+        ['a forward-slash UNC path', '//host/share/a.nef'],
+        ['a non-string', 42],
+    ])('refuses %s without opening the file manager', async (_name, value) => {
+        const { shell } = await import('electron');
+        const res = await reveal(value);
+        expect(res).toMatchObject({ ok: false });
+        expect(shell.showItemInFolder).not.toHaveBeenCalled();
+    });
+});
