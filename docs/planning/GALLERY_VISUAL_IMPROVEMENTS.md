@@ -12,7 +12,7 @@ timestamp: 2026-06-16T00:00:00Z
 **Audit:** [reports/gallery-visual-review/2026-05-31.md](../../reports/gallery-visual-review/2026-05-31.md)  
 **Issue:** [synthet/image-scoring-gallery#123](https://github.com/synthet/image-scoring-gallery/issues/123)
 
-## Design tokens (`@synthet/image-scoring-design` v1.1.1+)
+## Design tokens (`@synthet/synth-photo-design` v1.1.1+)
 
 | Token | Use |
 |-------|-----|
