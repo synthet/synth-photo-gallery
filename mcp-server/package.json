@@ -1,5 +1,5 @@
 {
-    "name": "image-scoring-gallery-mcp",
+    "name": "@synthet/synth-photo-gallery-mcp",
     "version": "3.0.0",
     "description": "driftara: single MCP server + CLI for Driftara Gallery (search, resolve, execute over gallery IPC, CDP, local and backend-probe actions)",
     "main": "dist/driftara.js",
