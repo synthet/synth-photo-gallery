@@ -2,8 +2,9 @@
   "name": "electron-gallery",
   "private": true,
   "version": "7.33.0",
-  "description": "Driftara Gallery — desktop app for Vexlum Scoring libraries",
-  "author": "Driftara Gallery",
+  "description": "Synth Photo Gallery — desktop app for Synth Photo libraries",
+  "homepage": "https://synthet.github.io",
+  "author": "synthet",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "concurrently --kill-others --success command-electron -n server,vite,electron \"npm run server\" \"vite\" \"npm run dev:electron\"",
