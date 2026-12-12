@@ -1,8 +1,11 @@
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     absolutizeThumbnailPath,
     collapseMalformedThumbnailSegments,
+    defaultThumbnailBase,
     stripDockerAppThumbnailPrefix,
     stripThumbnailRepoRelativePrefix,
 } from './thumbnailPathNormalize';
@@ -25,6 +28,10 @@ describe('stripThumbnailRepoRelativePrefix', () => {
             ),
         ).toBe('app/x.jpg');
     });
+
+    it('strips the prefix under the renamed backend folder too', () => {
+        expect(stripThumbnailRepoRelativePrefix('../synth-photo-engine/thumbnails/2a/abc.jpg')).toBe('2a/abc.jpg');
+    });
 });
 
 describe('stripDockerAppThumbnailPrefix', () => {
@@ -34,7 +41,36 @@ describe('stripDockerAppThumbnailPrefix', () => {
     });
 });
 
+describe('defaultThumbnailBase', () => {
+    let tmp: string;
+    beforeEach(() => {
+        tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'thumb-base-'));
+        fs.mkdirSync(path.join(tmp, 'gallery'));
+    });
+    afterEach(() => {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    it('uses the renamed backend folder when its thumbnails folder exists', () => {
+        fs.mkdirSync(path.join(tmp, 'synth-photo-engine', 'thumbnails'), { recursive: true });
+        expect(defaultThumbnailBase(path.join(tmp, 'gallery'))).toBe(path.join(tmp, 'synth-photo-engine', 'thumbnails'));
+    });
+
+    it('falls back to the former backend folder name', () => {
+        expect(defaultThumbnailBase(path.join(tmp, 'gallery'))).toBe(path.join(tmp, 'image-scoring-pipeline', 'thumbnails'));
+    });
+});
+
 describe('absolutizeThumbnailPath', () => {
+    // These cases expect the former folder name as the default base; keep them independent of
+    // which sibling folders exist on the machine running the tests.
+    beforeEach(() => {
+        vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('joins repo-relative leaking paths to default sibling thumbnails root', () => {
         const projectRoot =
             process.platform === 'win32'
