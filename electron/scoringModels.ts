@@ -158,8 +158,10 @@ export function mergeProductionModelInfos(
 
 export function readBackendConfigScoringModels(projectRoot: string): Record<string, ModelMembership> | null {
     try {
-        const configPath = path.resolve(projectRoot, '..', 'image-scoring-pipeline', 'config.json');
-        if (!fs.existsSync(configPath)) return null;
+        const configPath = ['synth-photo-engine', 'image-scoring-pipeline']
+            .map((name) => path.resolve(projectRoot, '..', name, 'config.json'))
+            .find((p) => fs.existsSync(p));
+        if (!configPath) return null;
         const raw = JSON.parse(fs.readFileSync(configPath, 'utf8')) as {
             scoring?: { models?: Record<string, ModelMembership> };
         };

@@ -5,7 +5,7 @@
  * Usage:
  *   node scripts/sync-api-contract.mjs --update   # Fetch and save openapi.json (fallback to ../image-scoring-pipeline/openapi.json)
  *   node scripts/sync-api-contract.mjs --check    # Compare local snapshot with live backend (fallback to sibling backend file)
- *   node scripts/sync-api-contract.mjs --diff     # Copy from ../image-scoring-pipeline/openapi.json (no backend needed)
+ *   node scripts/sync-api-contract.mjs --diff     # Copy from ../synth-photo-engine/openapi.json, or ../image-scoring-pipeline (no backend needed)
  */
 
 import { readFileSync, writeFileSync, existsSync } from 'fs';
@@ -14,7 +14,11 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SNAPSHOT_PATH = resolve(__dirname, '..', 'api-contract', 'openapi.json');
-const SIBLING_PATH = resolve(__dirname, '..', '..', 'image-scoring-pipeline', 'openapi.json');
+// The backend checkout's current folder name first, then its former name.
+const SIBLING_CANDIDATES = ['synth-photo-engine', 'image-scoring-pipeline'].map((name) =>
+    resolve(__dirname, '..', '..', name, 'openapi.json'),
+);
+const SIBLING_PATH = SIBLING_CANDIDATES.find((p) => existsSync(p)) ?? SIBLING_CANDIDATES[1];
 const BACKEND_URL = process.env.API_URL || 'http://localhost:7860';
 
 const mode = process.argv[2];

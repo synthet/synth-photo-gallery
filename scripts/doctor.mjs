@@ -42,8 +42,9 @@ if (major < 18) {
 }
 
 line('');
-line('Sibling backend (image-scoring-pipeline)');
+line('Sibling backend (synth-photo-engine, formerly image-scoring-pipeline)');
 const candidates = [
+  join(ROOT, '..', 'synth-photo-engine', 'webui.lock'),
   join(ROOT, '..', 'image-scoring-pipeline', 'webui.lock'),
   join(ROOT, '..', 'image-scoring-backend', 'webui.lock'),
   join(ROOT, '..', 'image-scoring', 'webui.lock'),

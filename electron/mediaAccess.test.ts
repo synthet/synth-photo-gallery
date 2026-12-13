@@ -107,7 +107,8 @@ describe('thumbnailRoots (#237)', () => {
 
     it('includes the sibling backend folders, under their current and older names', () => {
         expect(thumbnailRoots(projectRoot, undefined)).toEqual(expect.arrayContaining([
-            sibling('image-scoring-pipeline'), sibling('image-scoring-backend'), sibling('image-scoring'),
+            sibling('synth-photo-engine'), sibling('image-scoring-pipeline'), sibling('image-scoring-backend'),
+            sibling('image-scoring'),
         ]));
     });
 
