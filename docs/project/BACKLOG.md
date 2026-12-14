@@ -5,14 +5,14 @@
 > **→ https://github.com/users/synthet/projects/1**
 
 This file is preserved as a pointer only. **Do not add tasks here** — open an issue
-in this repo (or in [`image-scoring-pipeline`](https://github.com/synthet/image-scoring-pipeline)
+in this repo (or in [`synth-photo-engine`](https://github.com/synthet/synth-photo-engine)
 for backend-only work) and let the Project automation pick it up.
 
 ## How to use the queue
 
 1. Pick a card from the **`Ready`** column on the board.
 2. Run `/task-claim <issue-number>` (or the manual `gh` commands in
-   [`docs/project/00-backlog-workflow.md`](docs/project/00-backlog-workflow.md))
+   [`docs/project/00-backlog-workflow.md`](00-backlog-workflow.md))
    to assign yourself and move the card to **`Claimed`**.
 3. Move the card to **`In Progress`** on your first commit.
 4. In your PR description include `Closes #<n>`. Merging the PR will auto-move
@@ -31,5 +31,5 @@ Plus labels: `area:python | area:db | area:gradio | area:electron | area:docs`,
 ## Cross-repo work
 
 The Project board surfaces issues from both this repo and
-[`image-scoring-pipeline`](https://github.com/synthet/image-scoring-pipeline).
+[`synth-photo-engine`](https://github.com/synthet/synth-photo-engine).
 Coordinated changes carry the `cross-repo` label on both sides.
