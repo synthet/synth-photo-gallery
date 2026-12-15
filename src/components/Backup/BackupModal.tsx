@@ -256,7 +256,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                         <div style={{ marginBottom: 24, padding: '16px', background: '#252526', borderRadius: 8, border: '1px solid #333' }}>
                             <div style={{ fontSize: '0.85em', color: '#aaa', lineHeight: 1.6 }}>
                                 Backup selects scored images by quality and available disk space.
-                                By default, existing files on the destination are kept (additive mode).
+                                Existing files on the destination are kept, except that a numbered drive may
+                                remove less important photos to make room, after you confirm.
                                 XMP sidecars are copied alongside images.
                             </div>
                         </div>

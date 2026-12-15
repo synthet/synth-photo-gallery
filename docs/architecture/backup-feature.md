@@ -50,7 +50,7 @@ flowchart LR
 | `rotateScoreMargin` | `0.05` | Incoming must beat resident score by this margin to rotate |
 | `distributionEnabled` | **`true`** | Master switch for multi-drive fleet distribution; already a no-op unless the destination manifest declares `fleetSize > 1` |
 | `mirrorTopN` | `2` | Fleet drives: how many of each burst's best photos go to every drive |
-| `replaceChanged` | **`false`** | Replace an existing copy whose size differs from the library file. Off, the existing copy is kept and counted in `changedKept` |
+| `replaceChanged` | **`false`** | Standalone drives only: replace an existing copy whose size differs from the library file. Off, the existing copy is kept and counted in `changedKept` |
 
 Parsed by [`electron/backupConfig.ts`](../../electron/backupConfig.ts). `maxPerCluster` is scaled down when destination free space is tight (`effectiveMaxPerCluster`).
 
@@ -205,7 +205,8 @@ drive d (1-based) owns items where shard === d - 1
 
 ### Making room
 
-New copies fit within `free − capacity × reserveFraction`, and within `capacityLimitBytes` when set.
+New copies fit within `free − capacity × reserveFraction`, and within `capacityLimitBytes` when set. A
+drive already inside its buffer swaps photos one for one; nothing is removed just to refill the buffer.
 Sizes are rounded up to the volume's block size, which matters for sidecars on large-block exFAT.
 
 When a `mirror`, `shard` or `archive` photo does not fit, the plan removes photos of a strictly less

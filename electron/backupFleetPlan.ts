@@ -197,6 +197,8 @@ export function planFleetDrive(input: {
         const occupied = input.residents.reduce((sum, r) => sum + onDisk(r.size) + onDisk(r.xmpSize), 0);
         room = Math.min(room, input.drive.capacityLimitBytes - occupied);
     }
+    // Already inside the buffer or over the limit: swap one for one, but delete nothing to get back.
+    room = Math.max(0, room);
 
     let next = 0;
     for (const placed of missing) {

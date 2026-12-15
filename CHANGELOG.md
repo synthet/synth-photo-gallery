@@ -9,7 +9,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ### Changed
 - **Full drives in a backup set make room**: A drive in a set removes less important photos when a more important one needs the space, after you confirm. It never removes photos that aren't in the library or that differ from the library file.
-- **Backup no longer overwrites changed copies**: If a photo on the drive has a different size from the library file, the copy on the drive is kept. Set `backup.replaceChanged` to `true` to replace it.
+- **Backup no longer overwrites changed copies**: If a photo on the drive has a different size from the library file, the copy on the drive is kept. On a single drive, set `backup.replaceChanged` to `true` to replace it.
 
 ### Fixed
 - **Backup sets stopped splitting on full drives**: Once a drive was nearly full, every photo was treated as "keep on every drive", so the drives stored mostly the same photos.

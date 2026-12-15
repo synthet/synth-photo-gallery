@@ -129,6 +129,13 @@ describe('planFleetDrive', () => {
         expect(p.copies).toHaveLength(0);
     });
 
+    it('removes nothing just to refill the buffer', () => {
+        const old = [photo(8, { stackId: 8, rejected: true }), photo(9, { stackId: 9, rejected: true })];
+        const p = plan([photo(1), ...old], old.map((o) => resident(o)), drive(), { freeBytes: 5, capacityBytes: 1000, freeBufferFraction: 0.02 });
+        expect(p.copies).toHaveLength(1);
+        expect(p.copies[0].evict).toHaveLength(1);
+    });
+
     it('honours a capacity limit and counts unknown files towards it', () => {
         const unknown: FleetResident = { relPath: 'x/OLD.NEF', size: 25, xmpSize: 0 };
         const d = drive({ size: 1, mirrorOnly: true, capacityLimitBytes: 40 });
