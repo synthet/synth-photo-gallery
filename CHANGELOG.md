@@ -5,6 +5,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 ## [Unreleased]
 
 ### Fixed
+- **`npm run test:db`**: runs the backend's test-DB setup again on Windows. The old `cd ../synth-photo-engine || cd ../image-scoring-pipeline && python …` chain skipped Python under cmd.exe once the new folder existed. `scripts/run-pipeline-python.mjs` now finds the backend checkout (`PIPELINE_REPO_DIR`, then `../synth-photo-engine`, then `../image-scoring-pipeline`) and runs Python there.
 - **Revealing and exporting files** (#300): Reveal in Explorer and Export EXIF now refuse a path that isn't absolute, contains a `..` segment or points at a network share, like folder selection does.
 - **Folder selection errors** (#118, #120): The app now rejects a selection path that isn't absolute, contains a `..` segment or points at a network share, and logs a failed update instead of hiding it, so the File menu's state can be diagnosed.
 
