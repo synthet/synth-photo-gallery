@@ -1,3 +1,12 @@
+---
+type: "Backlog"
+title: "Backlog"
+description: "The canonical task queue is the GitHub Project board."
+resource: "docs/project/BACKLOG.md"
+tags: ["backlog", "gallery-docs", "project"]
+timestamp: 2026-12-13T00:00:00Z
+---
+
 # Backlog
 
 > The canonical task queue is the GitHub Project board.
