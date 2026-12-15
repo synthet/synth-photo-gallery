@@ -380,6 +380,8 @@ export interface BackupTargetInfo {
     /** Fleet position declared by this destination's manifest (null when standalone). */
     driveOrdinal?: number | null;
     fleetSize?: number | null;
+    /** Fleet settings declared by this destination's manifest. */
+    fleetOptions?: BackupFleetOptions;
 }
 
 export interface BackupManifestEntry {
@@ -399,7 +401,21 @@ export interface BackupManifest {
     driveOrdinal?: number;
     /** Total drives in the fleet. Absent or 1 disables distribution for this destination. */
     fleetSize?: number;
+    /** Holds only the top photos of each burst (e.g. a network copy outside the numbered fleet). */
+    mirrorOnly?: boolean;
+    /** This drive also keeps rejected photos. */
+    archiveRejected?: boolean;
+    /** Upper bound on photo bytes stored here. */
+    capacityLimitBytes?: number;
     images: BackupManifestEntry[];
+}
+
+/** Per-drive settings saved with the fleet position. */
+export interface BackupFleetOptions {
+    mirrorOnly?: boolean;
+    archiveRejected?: boolean;
+    /** null or 0 removes the limit. */
+    capacityLimitBytes?: number | null;
 }
 
 export interface BackupSettings {
@@ -415,6 +431,8 @@ export interface BackupSettings {
     rotateLowScores?: boolean;
     rotateScoreMargin?: number;
     distributionEnabled?: boolean;
+    mirrorTopN?: number;
+    replaceChanged?: boolean;
 }
 
 export interface BackupPreviewInfo {
@@ -447,6 +465,23 @@ export interface BackupPreviewInfo {
     effectiveMaxPerCluster?: number;
     /** Resident files that would be rotated out when rotateLowScores is enabled. */
     wouldRotateOut?: number;
+    /** Exact fleet plan for this drive; present only for a fleet destination. */
+    fleetPlan?: BackupFleetSummary;
+}
+
+/** Counts of one fleet plan. */
+export interface BackupFleetSummary {
+    copies: number;
+    copyBytes: number;
+    removals: number;
+    removalBytes: number;
+    present: number;
+    /** Copies that differ in size from the library file; kept as they are. */
+    changedKept: number;
+    /** Files that match no library photo; kept as they are. */
+    unknownKept: number;
+    omitted: number;
+    sidecars: number;
 }
 
 export interface BackupRunOptions {
@@ -465,6 +500,8 @@ export interface ScoredImageForBackup {
     capture_date: string | null;
     /** True when curated pick (pick_status / Green|Blue|Purple). */
     is_pick?: boolean;
+    /** True when rejected (pick_status -1, or a Red label with no pick status). */
+    is_rejected?: boolean;
 }
 
 export interface BackupProgress {
@@ -499,6 +536,8 @@ export interface BackupResult {
     /** Aggregate reject counts by reason. */
     rejectReasons?: Partial<Record<BackupRejectReason, number>>;
     emptyDirsPruned?: number;
+    /** Existing copies that differ in size from the library file and were left alone. */
+    changedKept?: number;
     /** Fleet placement summary; absent on a standalone destination. */
     distribution?: {
         ordinal: number;

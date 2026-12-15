@@ -235,6 +235,8 @@ export type DestinationScanResult = {
     diskKeys: Set<string>;
     /** Directories that contain only .xmp sidecars. */
     xmpOnlyDirs: number;
+    /** Lowercased relPath of each .xmp → size; filled only with `withXmpSizes`. */
+    xmpSizes?: Map<string, number>;
 };
 
 /**
@@ -248,8 +250,10 @@ export async function scanBackupDestination(
         onProgress?: (found: number, detail: string) => void;
         /** Yield after this many files (default 64). */
         yieldEvery?: number;
+        withXmpSizes?: boolean;
     },
 ): Promise<DestinationScanResult> {
+    const xmpSizes = options?.withXmpSizes ? new Map<string, number>() : undefined;
     const diskMap = new Map<string, number>();
     const diskKeys = new Set<string>();
     let xmpOnlyDirs = 0;
@@ -287,6 +291,10 @@ export async function scanBackupDestination(
             const ext = path.extname(base).toLowerCase();
             if (ext === '.xmp') {
                 hasXmp = true;
+                if (xmpSizes) {
+                    const st = await fs.promises.stat(full).catch(() => null);
+                    if (st) xmpSizes.set(normalizeRelKey(path.relative(targetPath, full)), st.size);
+                }
                 continue;
             }
             if (!BACKUP_IMAGE_EXTENSIONS.has(ext)) {
@@ -323,7 +331,17 @@ export async function scanBackupDestination(
 
     await walk(targetPath);
     onProgress?.(found, `Scanned ${found.toLocaleString()} files on destination`);
-    return { diskMap, diskKeys, xmpOnlyDirs };
+    return { diskMap, diskKeys, xmpOnlyDirs, ...(xmpSizes ? { xmpSizes } : {}) };
+}
+
+/** Allocation unit of the destination volume; 4 KiB when unknown. */
+export async function getVolumeClusterBytes(targetDir: string): Promise<number> {
+    try {
+        const { bsize } = await fs.promises.statfs(targetDir);
+        return bsize > 0 ? Number(bsize) : 4096;
+    } catch {
+        return 4096;
+    }
 }
 
 export type ReconcileManifestResult = {

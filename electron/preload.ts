@@ -18,6 +18,7 @@ import type {
     ExportExifResult,
     FsReadDirResult,
     FileImageMetadataResult,
+    BackupFleetOptions,
     BackupTargetInfo,
     BackupProgress,
     BackupResult,
@@ -410,12 +411,18 @@ contextBridge.exposeInMainWorld('electron', {
         const response = await ipcRenderer.invoke('backup:verify-target', targetPath);
         return unwrapEnvelope<BackupVerifyReport | null>(response);
     },
-    backupSetFleetIdentity: async (targetPath: string, driveOrdinal: number, fleetSize: number) => {
+    backupSetFleetIdentity: async (
+        targetPath: string,
+        driveOrdinal: number,
+        fleetSize: number,
+        options?: BackupFleetOptions,
+    ) => {
         const response = await ipcRenderer.invoke(
             'backup:set-fleet-identity',
             targetPath,
             driveOrdinal,
             fleetSize,
+            options,
         );
         return unwrapEnvelope<{ ordinal: number; size: number }>(response);
     },

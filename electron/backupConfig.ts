@@ -31,6 +31,10 @@ export interface BackupConfig {
      * back to standalone selection without editing its manifest.
      */
     distributionEnabled: boolean;
+    /** Fleet drives: how many of each burst's best photos go to every drive. */
+    mirrorTopN: number;
+    /** When true, replace an existing copy whose size differs from the library file. Default false. */
+    replaceChanged: boolean;
 }
 
 export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
@@ -46,6 +50,8 @@ export const DEFAULT_BACKUP_CONFIG: BackupConfig = {
     rotateLowScores: false,
     rotateScoreMargin: 0.05,
     distributionEnabled: true,
+    mirrorTopN: 2,
+    replaceChanged: false,
 };
 
 /** Require UI confirmation before deleting this many stale files. */
@@ -90,6 +96,8 @@ export function loadBackupConfig(raw: Record<string, unknown> | undefined): Back
             raw.distributionEnabled,
             DEFAULT_BACKUP_CONFIG.distributionEnabled,
         ),
+        mirrorTopN: Math.max(1, Math.floor(asNumber(raw.mirrorTopN, DEFAULT_BACKUP_CONFIG.mirrorTopN))),
+        replaceChanged: asBoolean(raw.replaceChanged, DEFAULT_BACKUP_CONFIG.replaceChanged),
     };
 }
 

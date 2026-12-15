@@ -23,6 +23,7 @@ import {
 import * as db from './db';
 import { createStageLog } from './stageLog';
 import type { BackupRejectReason, ScoredImageForBackup } from './types';
+import { assignDestinationPaths, type FleetPhoto } from './backupFleetPlan';
 
 export type BackupPlanBuildResult = {
     allScored: ScoredImageForBackup[];
@@ -70,6 +71,68 @@ export type BackupPlanBuildOptions = {
     /** Bytes already tracked in the destination manifest (reserves capacity for existing backup). */
     manifestBytes?: number;
 };
+
+const FLEET_DETAILS_BATCH = 5000;
+const FLEET_STAT_CONCURRENCY = 32;
+
+/**
+ * Every library photo with its destination path, for a fleet destination. Unlike
+ * {@link buildBackupPlan} there is no score floor and no similarity dedup: the fleet's burst
+ * ranking decides where each photo goes, so nothing is dropped for resembling another.
+ */
+export async function buildFleetPhotos(
+    options: Pick<BackupPlanBuildOptions, 'normalizeCameraModel' | 'normalizeLensFolderName' | 'isUnresolvedSyncLayout' | 'toWindowsLocalFsPath'> & {
+        onProgress?: (current: number, total: number) => void;
+    },
+): Promise<{ photos: FleetPhoto[]; skippedLayout: number; missingSource: number }> {
+    const log = createStageLog('Backup:fleet');
+    const images = await db.getAllScoredImagesForBackup(0, { includeCurated: true });
+    const layout = new Map<number, string>();
+    for (let i = 0; i < images.length; i += FLEET_DETAILS_BATCH) {
+        const batch = images.slice(i, i + FLEET_DETAILS_BATCH).map((img) => img.id);
+        for (const [id, details] of await db.getImageDetailsBatch(batch)) {
+            const camera = options.normalizeCameraModel(details.exif_model);
+            const lens = options.normalizeLensFolderName(details.exif_lens_model);
+            if (!options.isUnresolvedSyncLayout(camera, lens)) layout.set(id, path.join(camera, lens));
+        }
+    }
+    log.stage('library loaded', { images: images.length, withLayout: layout.size });
+
+    const photos: FleetPhoto[] = [];
+    let skippedLayout = 0;
+    let missingSource = 0;
+    for (let i = 0; i < images.length; i += FLEET_STAT_CONCURRENCY) {
+        await Promise.all(images.slice(i, i + FLEET_STAT_CONCURRENCY).map(async (img) => {
+            const dir = layout.get(img.id);
+            if (dir === undefined) {
+                skippedLayout++;
+                return;
+            }
+            const sourcePath = options.toWindowsLocalFsPath(img.path);
+            const source = await fs.promises.stat(sourcePath).catch(() => null);
+            if (!source) {
+                missingSource++;
+                return;
+            }
+            const xmp = await fs.promises.stat(xmpSidecarPath(sourcePath)).catch(() => null);
+            const date = backupDateKey(img);
+            photos.push({
+                id: img.id,
+                relPath: path.join(dir, backupYearFromDateKey(date), date, path.basename(img.path)),
+                sourcePath,
+                score: img.composite_score || 0,
+                stackId: img.stack_id,
+                rejected: img.is_rejected === true,
+                hash: img.image_hash || '',
+                sourceSize: source.size,
+                sourceXmpSize: xmp?.size ?? 0,
+            });
+        }));
+        options.onProgress?.(Math.min(i + FLEET_STAT_CONCURRENCY, images.length), images.length);
+    }
+    log.stage('library files checked', { photos: photos.length, skippedLayout, missingSource });
+    return { photos: assignDestinationPaths(photos), skippedLayout, missingSource };
+}
 
 const AVG_RAW_BYTES_FALLBACK = 30 * 1024 * 1024;
 const SAMPLE_SIZE = 200;
@@ -319,6 +382,21 @@ export async function buildBackupPlan(options: BackupPlanBuildOptions): Promise<
         });
     }
 
+    // Two photos that map to one name: only the first keeps it (the others would overwrite it).
+    const takenPaths = new Set<string>();
+    const plannedIds = new Set<number>();
+    const unique = planned.filter((p) => {
+        const key = p.relPath.toLowerCase();
+        if (takenPaths.has(key) || plannedIds.has(p.img.id)) {
+            tierCounts[p.tier]--;
+            if (!plannedIds.has(p.img.id)) warnings.push(`Not backed up: ${p.sourcePath} has the same destination name as another photo.`);
+            return false;
+        }
+        takenPaths.add(key);
+        plannedIds.add(p.img.id);
+        return true;
+    });
+
     rejectReasons.layout = skippedLayout - missingSource;
     rejectReasons['missing-source'] = missingSource;
     log.stage('plan ready', {
@@ -334,7 +412,7 @@ export async function buildBackupPlan(options: BackupPlanBuildOptions): Promise<
     return {
         allScored,
         toBackup,
-        planned,
+        planned: unique,
         rejectedCount,
         warnings,
         roughFillRatio,

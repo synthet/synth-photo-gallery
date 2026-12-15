@@ -29,6 +29,7 @@ export interface ProcessMemorySnapshot {
 
 import type {
     AppConfig,
+    BackupFleetOptions,
     BackupProgress,
     BackupResult,
     BackupPreviewInfo,
@@ -236,6 +237,7 @@ declare global {
                 targetPath: string,
                 driveOrdinal: number,
                 fleetSize: number,
+                options?: BackupFleetOptions,
             ) => Promise<{ ordinal: number; size: number }>;
             backupRun: (
                 targetPath: string,

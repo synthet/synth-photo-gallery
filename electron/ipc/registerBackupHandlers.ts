@@ -4,7 +4,19 @@ import { app } from 'electron';
 import type { BrowserWindow, IpcMain } from 'electron';
 import { getConfigPath, loadAppConfig } from '../config';
 import { resolveConfigPath } from '../e2eHooks';
-import { buildBackupPlan } from '../backupPipeline';
+import { copyFileAtomic } from '../atomicCopy';
+import { buildBackupPlan, buildFleetPhotos } from '../backupPipeline';
+import {
+    parseFleetDrive,
+    placeFleetPhotos,
+    planFleetDrive,
+    relKey,
+    usesFleetPlan,
+    type FleetDrive,
+    type FleetPlan,
+    type PlacedPhoto,
+} from '../backupFleetPlan';
+import { runFleetPlan } from '../backupFleetRun';
 import {
     reconcileManifestWithDiskReport,
     reconcileHasSignificantDrift,
@@ -13,6 +25,7 @@ import {
     analyzeStaleManifestEntries,
     computeBackupUsableBytes,
     getVolumeCapacityBytes,
+    getVolumeClusterBytes,
     getVolumeFreeBytes,
     pruneEmptyDirs,
     reconcileManifestWithDisk,
@@ -21,10 +34,12 @@ import {
     sumManifestBytes,
     syncStaleBackupEntries,
     xmpSidecarPath,
+    type DestinationScanResult,
 } from '../backupSpace';
 import { planRotation } from '../backupRotation';
 import {
     loadBackupConfig,
+    type BackupConfig,
     requiresStaleDeleteConfirmation,
 } from '../backupConfig';
 import {
@@ -40,6 +55,8 @@ import { toWindowsLocalFsPath } from '../pathWinWsl';
 import { createStageLog } from '../stageLog';
 import { normalizeLensFolderName } from '../lensFolderName';
 import type {
+    BackupFleetOptions,
+    BackupFleetSummary,
     BackupManifest,
     BackupManifestEntry,
     BackupPreviewInfo,
@@ -203,10 +220,118 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         }
     }
 
+    async function recordDriveSession(targetPath: string): Promise<void> {
+        try {
+            const identity = await resolveDriveId(targetPath);
+            const store = getDriveSessionStore(app.getPath('userData'));
+            const existing = await store.read(identity.driveId);
+            await store.write({
+                driveId: identity.driveId,
+                label: existing?.label,
+                updatedAt: new Date().toISOString(),
+                sync: existing?.sync,
+                backup: {
+                    lastTargetRoot: targetPath,
+                    lastBackupAt: new Date().toISOString(),
+                },
+            });
+        } catch (e) {
+            console.warn('[Backup] Could not update drive session:', e);
+        }
+    }
+
+    async function computeFleetPlan(
+        targetPath: string,
+        drive: FleetDrive,
+        backupConfig: BackupConfig,
+        scan: DestinationScanResult,
+        onProgress?: (current: number, total: number) => void,
+    ): Promise<{ plan: FleetPlan; placed: PlacedPhoto[]; skippedLayout: number; missingSource: number }> {
+        const freeBytes = await getVolumeFreeBytes(targetPath);
+        const capacityBytes = await getVolumeCapacityBytes(targetPath);
+        if (freeBytes === null || capacityBytes === null) {
+            throw new Error('Could not read the free space on this drive, so its backup cannot be planned.');
+        }
+        const { photos, skippedLayout, missingSource } = await buildFleetPhotos({
+            normalizeCameraModel,
+            normalizeLensFolderName,
+            isUnresolvedSyncLayout,
+            toWindowsLocalFsPath,
+            onProgress,
+        });
+        const placed = placeFleetPhotos(photos, drive, backupConfig.mirrorTopN);
+        const plan = planFleetDrive({
+            placed,
+            residents: [...scan.diskMap].map(([relPath, size]) => ({
+                relPath,
+                size,
+                xmpSize: scan.xmpSizes?.get(relKey(xmpSidecarPath(relPath))) ?? 0,
+            })),
+            drive,
+            freeBytes,
+            capacityBytes,
+            freeBufferFraction: backupConfig.reserveFraction,
+            clusterBytes: await getVolumeClusterBytes(targetPath),
+        });
+        return { plan, placed, skippedLayout, missingSource };
+    }
+
+    function summarizeFleetPlan(plan: FleetPlan): BackupFleetSummary {
+        const removals = plan.copies.flatMap((c) => c.evict);
+        return {
+            copies: plan.copies.length,
+            copyBytes: plan.copies.reduce((sum, c) => sum + c.placed.photo.sourceSize, 0),
+            removals: removals.length,
+            removalBytes: removals.reduce((sum, r) => sum + r.resident.size, 0),
+            present: plan.present.length,
+            changedKept: plan.changed.length,
+            unknownKept: plan.unknown.length,
+            omitted: plan.omitted.length,
+            sidecars: plan.sidecars.length,
+        };
+    }
+
+    const countTier = (placed: readonly PlacedPhoto[], tier: PlacedPhoto['tier']): number =>
+        placed.filter((p) => p.tier === tier).length;
+
+    async function computeFleetPreview(
+        targetPath: string,
+        manifest: BackupManifest,
+        drive: FleetDrive,
+        backupConfig: BackupConfig,
+    ): Promise<BackupPreviewInfo> {
+        const scan = await scanBackupDestination(targetPath, { withXmpSizes: true });
+        const { plan, placed } = await computeFleetPlan(targetPath, drive, backupConfig, scan);
+        const fleetPlan = summarizeFleetPlan(plan);
+        return {
+            minScore: 0,
+            candidateCount: placed.length,
+            plannedCount: fleetPlan.copies,
+            plannedComputed: true,
+            manifestCount: manifest.images.length,
+            pruneStaleFiles: false,
+            pruneDroppedForSpace: false,
+            wouldDeleteFiles: 0,
+            wouldDeleteDroppedForSpace: 0,
+            wouldRotateOut: fleetPlan.removals,
+            prebuildProtectedCount: 0,
+            requiresConfirm: fleetPlan.removals > 0,
+            manifestPrunedCount: 0,
+            driveOrdinal: drive.ordinal,
+            fleetSize: drive.size,
+            mirrorCount: countTier(placed, 'mirror'),
+            shardCount: countTier(placed, 'shard'),
+            offshardCount: countTier(placed, 'offshard'),
+            fleetPlan,
+        };
+    }
+
     async function computeBackupPreview(targetPath: string): Promise<BackupPreviewInfo> {
         const appConfig = loadAppConfig(resolveConfigPath(getConfigPath(electronDirname)));
         const backupConfig = loadBackupConfig(appConfig.backup as Record<string, unknown> | undefined);
         const { manifest } = await loadBackupManifest(targetPath);
+        const drive = parseFleetDrive(manifest, backupConfig.distributionEnabled);
+        if (usesFleetPlan(drive)) return computeFleetPreview(targetPath, manifest, drive, backupConfig);
         const fleet = resolveFleet(manifest, backupConfig.distributionEnabled);
         const { freeBytes, capacityBytes } = await resolveBackupVolumeStats(targetPath);
 
@@ -268,7 +393,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         for (const p of plannedWithSkip) {
             const onDisk = diskLookup.get(normalizeRelKey(p.relPath));
             if (onDisk && onDisk.size > 0) {
-                p.skipCopy = onDisk.size === p.sourceSize;
+                p.skipCopy = onDisk.size === p.sourceSize || !backupConfig.replaceChanged;
             }
             if (p.sourceXmpSize > 0) {
                 try {
@@ -397,6 +522,11 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 lastBackupSessionAt,
                 driveOrdinal: manifest.driveOrdinal ?? null,
                 fleetSize: manifest.fleetSize ?? null,
+                fleetOptions: {
+                    mirrorOnly: manifest.mirrorOnly === true,
+                    archiveRejected: manifest.archiveRejected === true,
+                    capacityLimitBytes: manifest.capacityLimitBytes ?? null,
+                },
             };
         } catch (e) {
             console.error('[Main] Backup: failed to read manifest:', e);
@@ -418,6 +548,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         targetPath: string,
         driveOrdinal: number,
         fleetSize: number,
+        options?: BackupFleetOptions,
     ): Promise<FleetIdentity> => {
         if (!targetPath || typeof targetPath !== 'string') {
             throw new Error('Backup target path is required');
@@ -442,6 +573,16 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         } else {
             manifest.driveOrdinal = ordinal;
             manifest.fleetSize = size;
+        }
+        if (options) {
+            const limit = Number(options.capacityLimitBytes ?? 0);
+            if (!Number.isFinite(limit) || limit < 0) throw new Error('The size limit must be a positive number.');
+            if (options.mirrorOnly) manifest.mirrorOnly = true;
+            else delete manifest.mirrorOnly;
+            if (options.archiveRejected) manifest.archiveRejected = true;
+            else delete manifest.archiveRejected;
+            if (limit > 0) manifest.capacityLimitBytes = limit;
+            else delete manifest.capacityLimitBytes;
         }
         manifest.updatedAt = new Date().toISOString();
         await fs.promises.mkdir(targetPath, { recursive: true });
@@ -586,7 +727,9 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 detail: 'Scanning destination…',
             });
 
+            const drive = parseFleetDrive(manifest, backupConfig.distributionEnabled);
             const scan = await scanBackupDestination(targetPath, {
+                withXmpSizes: usesFleetPlan(drive),
                 onProgress: (found, detail) => {
                     sendProgress({
                         phase: 'scanning',
@@ -638,6 +781,62 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
 
             if (manifestDirty) {
                 await persistManifest();
+            }
+
+            if (usesFleetPlan(drive)) {
+                const { plan, skippedLayout, missingSource } = await computeFleetPlan(
+                    targetPath, drive, backupConfig, scan,
+                    (current, total) => sendProgress({
+                        phase: 'calculating', current, total, detail: 'Checking library files…',
+                    }),
+                );
+                const summary = summarizeFleetPlan(plan);
+                log.stage('fleet plan', { ...summary });
+                if (summary.removals > 0 && !confirmMassDelete) {
+                    throw new Error(
+                        `This backup would remove ${summary.removals} photos from the drive to make room. `
+                        + 'Open the backup again and confirm the removal.',
+                    );
+                }
+                const run = await runFleetPlan({
+                    targetPath,
+                    plan,
+                    manifest,
+                    persistManifest,
+                    checkpointEvery: MANIFEST_CHECKPOINT_INTERVAL,
+                    onProgress: (current, total, detail) => sendProgress({ phase: 'copying', current, total, detail }),
+                });
+                const emptyDirsPruned = run.removedRelPaths.length > 0
+                    ? await pruneEmptyDirs(targetPath, run.removedRelPaths)
+                    : 0;
+                await recordDriveSession(targetPath);
+                const planned = plan.copies.map((c) => c.placed);
+                sendProgress({
+                    phase: 'done',
+                    current: run.copied,
+                    total: Math.max(1, plan.copies.length),
+                    detail: `Backup ${run.stoppedEarly ? 'stopped' : 'complete'}: ${run.copied} copied, ${run.removed} removed to make room.`,
+                });
+                log.stage('run complete', { copied: run.copied, removed: run.removed, errors: run.errors.length });
+                return {
+                    ...emptyResult(run.errors, run.warnings),
+                    copied: run.copied,
+                    skipped: plan.present.length + plan.changed.length,
+                    droppedForSpace: plan.omitted.length,
+                    rotatedOut: run.removed,
+                    changedKept: plan.changed.length,
+                    reconcileAdopted: reconcileResult.adopted,
+                    reconcileDroppedMissing: reconcileResult.droppedMissing,
+                    rejectReasons: { layout: skippedLayout, 'missing-source': missingSource, space: plan.omitted.length },
+                    emptyDirsPruned,
+                    distribution: {
+                        ordinal: drive.ordinal,
+                        size: drive.size,
+                        mirrored: countTier(planned, 'mirror'),
+                        sharded: countTier(planned, 'shard') + countTier(planned, 'archive'),
+                        offshardBackfilled: countTier(planned, 'offshard'),
+                    },
+                };
             }
 
             sendProgress({
@@ -700,6 +899,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             const planned = planBuild.planned;
             const errors: string[] = [];
             let skipped = planBuild.skippedLayout;
+            let changedKept = 0;
 
             const desiredRelPaths = new Set(planned.map((p) => p.relPath));
             const desiredRelKeys = new Set(planned.map((p) => normalizeRelKey(p.relPath)));
@@ -717,6 +917,10 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 if (onDisk) {
                     if (onDisk.size > 0) {
                         p.skipCopy = onDisk.size === p.sourceSize;
+                        if (!p.skipCopy && !backupConfig.replaceChanged) {
+                            p.skipCopy = true;
+                            changedKept++;
+                        }
                     } else {
                         p.skipCopy = true;
                     }
@@ -969,7 +1173,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
 
                         if (!p.skipCopy) {
                             const stats = await fs.promises.stat(p.sourcePath);
-                            await fs.promises.copyFile(p.sourcePath, destPath);
+                            await copyFileAtomic(p.sourcePath, destPath);
 
                             const item: BackupManifestEntry = {
                                 id: img.id,
@@ -1040,23 +1244,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 }
             }
 
-            try {
-                const identity = await resolveDriveId(targetPath);
-                const store = getDriveSessionStore(app.getPath('userData'));
-                const existing = await store.read(identity.driveId);
-                await store.write({
-                    driveId: identity.driveId,
-                    label: existing?.label,
-                    updatedAt: new Date().toISOString(),
-                    sync: existing?.sync,
-                    backup: {
-                        lastTargetRoot: targetPath,
-                        lastBackupAt: new Date().toISOString(),
-                    },
-                });
-            } catch (e) {
-                console.warn('[Backup] Could not update drive session:', e);
-            }
+            await recordDriveSession(targetPath);
 
             const rejectReasons: Partial<Record<BackupRejectReason, number>> = {
                 ...planBuild.rejectReasons,
@@ -1130,6 +1318,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 rotatedOut,
                 rejectReasons,
                 emptyDirsPruned,
+                changedKept,
                 distribution: isDistributed(fleet)
                     ? { ordinal: fleet.ordinal, size: fleet.size, ...finalTiers }
                     : undefined,
