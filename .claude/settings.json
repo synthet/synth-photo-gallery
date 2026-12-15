@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test -f \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" && python \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" user-prompt --repo \"$CLAUDE_PROJECT_DIR\" || true",
+            "command": "for d in synth-photo-engine image-scoring-pipeline; do h=\"$CLAUDE_PROJECT_DIR/../$d/scripts/agent_harness/hook.py\"; if test -f \"$h\"; then python \"$h\" user-prompt --repo \"$CLAUDE_PROJECT_DIR\"; break; fi; done || true",
             "timeout": 15
           }
         ]
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test -f \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" && python \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" session-compact --repo \"$CLAUDE_PROJECT_DIR\" || true",
+            "command": "for d in synth-photo-engine image-scoring-pipeline; do h=\"$CLAUDE_PROJECT_DIR/../$d/scripts/agent_harness/hook.py\"; if test -f \"$h\"; then python \"$h\" session-compact --repo \"$CLAUDE_PROJECT_DIR\"; break; fi; done || true",
             "timeout": 10
           }
         ]
@@ -76,7 +76,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test -f \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" && python \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" pre-bash --repo \"$CLAUDE_PROJECT_DIR\" || true",
+            "command": "for d in synth-photo-engine image-scoring-pipeline; do h=\"$CLAUDE_PROJECT_DIR/../$d/scripts/agent_harness/hook.py\"; if test -f \"$h\"; then python \"$h\" pre-bash --repo \"$CLAUDE_PROJECT_DIR\"; break; fi; done || true",
             "timeout": 15
           }
         ]
@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "test -f \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" && python \"$CLAUDE_PROJECT_DIR/../image-scoring-pipeline/scripts/agent_harness/hook.py\" pre-review --repo \"$CLAUDE_PROJECT_DIR\" || true",
+            "command": "for d in synth-photo-engine image-scoring-pipeline; do h=\"$CLAUDE_PROJECT_DIR/../$d/scripts/agent_harness/hook.py\"; if test -f \"$h\"; then python \"$h\" pre-review --repo \"$CLAUDE_PROJECT_DIR\"; break; fi; done || true",
             "timeout": 15
           }
         ]
