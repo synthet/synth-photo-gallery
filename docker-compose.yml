@@ -24,7 +24,7 @@ services:
       - ./environment.docker.json:/app/environment.json
       # Mount the sibling pipeline (backend) folder to access thumbnails directly.
       # Override with PIPELINE_REPO_DIR in a git-ignored .env when the checkout lives elsewhere.
-      - ${PIPELINE_REPO_DIR:-../image-scoring-pipeline}:/backend
+      - ${PIPELINE_REPO_DIR:-../synth-photo-engine}:/backend
       # Mount photos to the same path as expected by the backend
       - ${PHOTOS_BIND_SOURCE:-/mnt/d/Photos}:/mnt/d/Photos:rw
     # Join the network created by the backend compose
