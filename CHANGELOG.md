@@ -4,7 +4,11 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ## [Unreleased]
 
+### Added
+- **Review evidence and crop preview**: The photo viewer has a collapsed "Review evidence and crop" panel. It shows the measured focus and noise evidence, score differences from the previous photo in the view, and a 1:1, 4:5 or 16:9 crop around the subject. It only previews; nothing is written. The crop is hidden when the preview has a different shape from the thumbnail the evidence was measured on.
+
 ### Fixed
+- **Photo preview**: closing or leaving a RAW photo while its preview is still being rotated no longer replaces the next photo's preview.
 - **`npm run test:db`**: runs the backend's test-DB setup again on Windows. The old `cd ../synth-photo-engine || cd ../image-scoring-pipeline && python …` chain skipped Python under cmd.exe once the new folder existed. `scripts/run-pipeline-python.mjs` now finds the backend checkout (`PIPELINE_REPO_DIR`, then `../synth-photo-engine`, then `../image-scoring-pipeline`) and runs Python there.
 - **Revealing and exporting files** (#300): Reveal in Explorer and Export EXIF now refuse a path that isn't absolute, contains a `..` segment or points at a network share, like folder selection does.
 - **Folder selection errors** (#118, #120): The app now rejects a selection path that isn't absolute, contains a `..` segment or points at a network share, and logs a failed update instead of hiding it, so the File menu's state can be diagnosed.

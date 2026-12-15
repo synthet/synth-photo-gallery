@@ -509,6 +509,18 @@ describe('ImageViewer RAW orientation bake', () => {
         expect(URL.createObjectURL).toHaveBeenCalledWith(bakedBlob);
     });
 
+    it('ignores a slow bake after the viewer closes', async () => {
+        let finish: (value: null) => void = () => {};
+        vi.mocked(bakeExifOrientationToBlob).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        const { unmount } = render(
+            <ImageViewer image={nefImage} onClose={vi.fn()} allImages={[nefImage]} currentIndex={0} />,
+        );
+        await waitFor(() => expect(bakeExifOrientationToBlob).toHaveBeenCalled());
+        unmount();
+        await act(async () => finish(null));
+        expect(URL.createObjectURL).not.toHaveBeenCalled();
+    });
+
     it('uses full-res extract when bake does not normalize (landscape Orientation 1)', async () => {
         const extractBlob = new Blob(['extract'], { type: 'image/jpeg' });
         vi.mocked(nefViewer.extractWithFallback).mockResolvedValue(extractBlob);
@@ -738,5 +750,49 @@ describe('ImageViewer autofocus point', () => {
         render(<ImageViewer image={dbImage} onClose={vi.fn()} allImages={[dbImage]} currentIndex={0} />);
         expect(await screen.findByTestId('af-metadata-missing')).toBeTruthy();
         expect(screen.queryByTestId('af-reticle-overlay')).toBeNull();
+    });
+});
+
+describe('ImageViewer review panel', () => {
+    const second = { ...baseImage, id: 102, file_name: 'second.jpg', score_general: 0.9 };
+
+    beforeEach(() => {
+        (window as unknown as { electron: ElectronMock }).electron = makeElectronMock({
+            getImageDetails: vi.fn().mockResolvedValue({ ...second }),
+        });
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+            blob: async () => new Blob(['preview'], { type: 'image/jpeg' }),
+        }));
+    });
+
+    afterEach(() => {
+        (window as unknown as { electron?: ElectronMock }).electron = undefined;
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    function renderSecond(props: Partial<Parameters<typeof ImageViewer>[0]> = {}) {
+        render(
+            <ImageViewer image={second} onClose={vi.fn()} allImages={[baseImage, second]} currentIndex={1} {...props} />,
+        );
+    }
+
+    it('compares the open photo with the one before it in the view', async () => {
+        renderSecond();
+        fireEvent.click(screen.getByText('Review evidence and crop'));
+        expect(await screen.findByText(/previous photo in this view, image\.jpg/)).toBeTruthy();
+        expect(screen.getByText(/General \+10\.0 pp/)).toBeTruthy();
+    });
+
+    it('compares with nothing when the list position does not match the open photo', async () => {
+        renderSecond({ currentIndex: 0 });
+        fireEvent.click(screen.getByText('Review evidence and crop'));
+        expect(await screen.findByText('Evidence unavailable')).toBeTruthy();
+        expect(screen.queryByText(/Compared with/)).toBeNull();
+    });
+
+    it('is hidden in read-only filesystem mode', () => {
+        renderSecond({ readOnlyFilesystemMode: true });
+        expect(screen.queryByText('Review evidence and crop')).toBeNull();
     });
 });

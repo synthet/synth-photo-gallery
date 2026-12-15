@@ -15,6 +15,7 @@ import { diagnosticsTransport } from '../../services/diagnosticsTransport';
 import { createLocalDiagnosticsTransport, type LocalDiagnosticsTransport } from '../../services/localDiagnostics/transport';
 import { createWorkerEngine } from '../../services/localDiagnostics/workerEngine';
 import { DiagnosticControls, DiagnosticLegend } from '../Diagnostics/DiagnosticControls';
+import { ReviewPanel } from '../Evidence/ReviewPanel';
 import { DiagnosticOverlays } from '../Diagnostics/DiagnosticOverlays';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { apiBaseUrlForExternalOpen } from '../../utils/apiBaseUrlForBrowser';
@@ -996,6 +997,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                             // Portrait: use upright baked pixels. Landscape/Orientation-1: use the
                             // original full-res extract (never the 512px thumbnail).
                             const baked = await bakeExifOrientationToBlob(blob, 'image/jpeg');
+                            if (!active) return;
                             const displayBlob = baked?.didNormalize ? baked.blob : blob;
                             objectUrl = URL.createObjectURL(displayBlob);
                             setPreviewSrc(objectUrl);
@@ -1262,6 +1264,9 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                     </div>
                 </div>
                 {!readOnlyFilesystemMode && <DiagnosticLegend controller={diagnostics} />}
+                {!readOnlyFilesystemMode && <ReviewPanel image={image} src={src}
+                    previous={currentIndex > 0 && allImages?.[currentIndex]?.id === image.id
+                        ? allImages[currentIndex - 1] : undefined} />}
 
                 <div>
                     <h2 style={{ fontSize: '1.2em', margin: '0 0 10px 0', wordBreak: 'break-all' }}>{image.file_name}</h2>
