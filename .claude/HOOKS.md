@@ -1,7 +1,8 @@
 # Claude Code hooks — Jev agent harness
 
 `.claude/settings.json` (tracked) wires four hooks to the **sibling backend** harness,
-`../image-scoring-pipeline/scripts/agent_harness/hook.py`, with `--repo "$CLAUDE_PROJECT_DIR"` so it
+`../synth-photo-engine/scripts/agent_harness/hook.py` (or the same script under the folder's former name,
+`../image-scoring-pipeline`; the first one found runs), with `--repo "$CLAUDE_PROJECT_DIR"` so it
 reads this repo's rules and `.agent/jev_harness.json`. Design:
 [JEV_AGENT_HARNESS.md](https://github.com/synthet/image-scoring-pipeline/blob/master/docs/technical/JEV_AGENT_HARNESS.md).
 
@@ -12,7 +13,7 @@ reads this repo's rules and `.agent/jev_harness.json`. Design:
 | `PreToolUse` | `Bash` | `pre-bash` | Deterministic deny/ask policy + script inspection; Jev may only escalate. |
 | `PreToolUse` | `mcp__.*__run_subagent` | `pre-review` | Blocks restricted files (`config.json`, env, keys) or secret-looking text going to external reviewers. |
 
-Each command is guarded with `test -f … || true`: without the sibling checkout the hooks are skipped
+Each command is guarded with `test -f` and ends in `|| true`: without the sibling checkout the hooks are skipped
 (a bare `python <missing file>` exits 2, which Claude Code treats as *block*).
 
 - All Jev calls off: `JEV_HARNESS_MODE=off` (deterministic policy still runs).
