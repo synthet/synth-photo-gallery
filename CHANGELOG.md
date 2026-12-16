@@ -6,10 +6,10 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ### Added
 - **Burst-aware backup sets**: On a set of numbered drives, the two best photos of each burst go to every drive and the rest are dealt out one drive at a time. A drive can also keep rejected photos, keep only the best photos, or use at most a set amount of space. The Backup window shows how many photos will be copied and removed before you start.
-- **List of planned backup changes**: "Show the full list" in the Backup window opens a spreadsheet file with every photo the run would add, delete or skip, and why.
+- **List of planned backup changes**: "Show the full list" in the Backup window shows a CSV file in Explorer with every photo the run would add, delete or skip, and why.
 
 ### Changed
-- **Faster repeat backups**: After its next run, a numbered drive remembers the size of every photo and sidecar, so later backups read only file names. Every file is measured again after 30 days or an unfinished run.
+- **Less scanning on repeat backups**: After its next run, a numbered drive remembers the size of every photo and sidecar, so later backups read only file names from it. This helps most on network folders. Every file is measured again after 30 days or an unfinished run.
 - **Full drives in a backup set make room**: A drive in a set removes less important photos when a more important one needs the space, after you confirm. It never removes photos that aren't in the library or that differ from the library file.
 - **Backup no longer overwrites changed copies**: If a photo on the drive has a different size from the library file, the copy on the drive is kept. On a single drive, set `backup.replaceChanged` to `true` to replace it.
 

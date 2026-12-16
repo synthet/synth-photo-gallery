@@ -199,7 +199,7 @@ manifest right before removing it.
 A sidecar is copied again when its size differs or when the library's is more than 2 s newer. Rating and
 label edits often keep the size.
 
-The preview saves the plan as `backup-plans/drive-<n>-of-<N>.csv` in the app's data folder: one line per
+The preview saves the plan as `backup-plans/<folder>-drive-<n>-of-<N>.csv` in the app's data folder: one line per
 photo with the action (`add`, `delete`, `update xmp`, `skip`) and the reason.
 
 ### Placement tiers

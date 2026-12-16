@@ -146,7 +146,19 @@ describe('fleet backup through the IPC handlers', () => {
             await rename(from, to);
         });
         await call('backup:run', { targetPath: dst, confirmMassDelete: true });
-        expect(written.at(-2)).toBeUndefined();
+        addPhoto(4, 0.95);
+        statfs.free = 500;
+        written.length = 0;
+        const copied: number[] = [];
+        const copyFile = fs.promises.copyFile;
+        vi.spyOn(fs.promises, 'copyFile').mockImplementation(async (from, to) => {
+            if (String(to).includes('P4')) copied.push(written.length);
+            await copyFile(from, to);
+        });
+        await call('backup:run', { targetPath: dst });
+        // Saved without the mark before the first photo is copied, and with it at the very end.
+        expect(copied[0]).toBeGreaterThan(0);
+        expect(written.slice(0, -1).every((mark) => mark === undefined)).toBe(true);
         expect(written.at(-1)).toEqual(expect.any(String));
     });
 

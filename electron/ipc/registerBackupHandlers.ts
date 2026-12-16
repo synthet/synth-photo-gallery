@@ -287,8 +287,10 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
     }
 
     /** Save the plan where it can be opened in a spreadsheet; the backup works without it. */
-    async function writePlanList(drive: FleetDrive, plan: FleetPlan): Promise<string | undefined> {
-        const listPath = path.join(app.getPath('userData'), 'backup-plans', `drive-${drive.ordinal}-of-${drive.size}.csv`);
+    async function writePlanList(targetPath: string, drive: FleetDrive, plan: FleetPlan): Promise<string | undefined> {
+        const folder = targetPath.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+        const position = drive.size > 1 ? `-drive-${drive.ordinal}-of-${drive.size}` : '';
+        const listPath = path.join(app.getPath('userData'), 'backup-plans', `${folder}${position}.csv`);
         try {
             await fs.promises.mkdir(path.dirname(listPath), { recursive: true });
             // The byte order mark makes Excel read file names as UTF-8.
@@ -311,7 +313,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
     ): Promise<BackupPreviewInfo> {
         const scan = await scanFleetDestination(targetPath, manifest);
         const { plan, placed } = await computeFleetPlan(targetPath, drive, backupConfig, scan);
-        const fleetPlan = { ...summarizeFleetPlan(plan), listPath: await writePlanList(drive, plan) };
+        const fleetPlan = { ...summarizeFleetPlan(plan), listPath: await writePlanList(targetPath, drive, plan) };
         return {
             minScore: 0,
             candidateCount: placed.length,
@@ -814,6 +816,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 // Cleared while copying: after an interrupted run the next one measures every file.
                 const { lastFullScanAt } = manifest;
                 delete manifest.lastFullScanAt;
+                await persistManifest();
                 const run = await runFleetPlan({
                     targetPath,
                     plan,
@@ -859,6 +862,8 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 };
             }
 
+            // A standalone run does not keep the version 2 sidecar facts, so a later fleet run measures again.
+            delete manifest.lastFullScanAt;
             sendProgress({
                 phase: 'scanning',
                 current: 0,
