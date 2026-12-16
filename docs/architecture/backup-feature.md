@@ -4,7 +4,7 @@ title: "Backup feature specification (Gallery)"
 description: "Canonical specification for the Backup feature in image-scoring-gallery (Electron main process, DB layer, preload, BackupModal). File references are repo-relative."
 resource: "docs/architecture/backup-feature.md"
 tags: ["architecture", "gallery-docs"]
-timestamp: 2026-12-15T00:00:00Z
+timestamp: 2026-12-16T03:40:00Z
 ---
 
 # Backup feature specification (Gallery)
@@ -60,7 +60,7 @@ Use **`minScore: 0.7`** for a curated export; **`0` or `0.5`** for broader archi
 
 ## Pipeline (`backup:run` in `electron/ipc/registerBackupHandlers.ts`)
 
-1. Load `manifest.json` (or empty).
+1. Load `manifest.json` (or start empty if there is none; a damaged file stops the run).
 2. **Scan destination** and **reconcile** (drop phantoms, adopt orphans as `id: 0`); skip-copy uses disk size match.
 3. Query **`getAllScoredImagesForBackup(minScore, { includeCurated })`** — includes `capture_date`, `stack_id`, `is_pick`.
 4. Estimate disk pressure (sampled mean source size + present-candidate adjustment) → dynamic similarity threshold + effective `maxPerCluster`.
@@ -133,6 +133,7 @@ Audit tool: [`scripts/audit-backup-manifest-diff.mjs`](../../scripts/audit-backu
 | `electron/backupDiversity.ts` | MMR selection |
 | `electron/backupDistribution.ts` | Fleet identity, shard assignment, placement tiers |
 | `electron/backupFleetPlan.ts` | Fleet ranking, placement and room-making plan (pure) |
+| `electron/backupManifest.ts` | Manifest version, fast destination scan for fleet drives |
 | `electron/backupFleetRun.ts` | Carries out a fleet plan: remove, copy, record |
 | `electron/backupSpace.ts` | Disk budget, stale manifest sync, optional file prune |
 | `electron/db.ts` | Queries, embeddings batch |
@@ -177,6 +178,29 @@ Stored in the same `manifest.json` and edited in **BackupModal**:
 | `mirrorOnly` | Keeps only the top photos of each burst and takes no slice. Works without a drive number, e.g. for a network copy |
 | `archiveRejected` | This drive also keeps rejected photos (`pick_status = -1`, or a Red label with no pick status) |
 | `capacityLimitBytes` | Upper bound on photo bytes here; files that match no library photo count towards it |
+
+### Manifest version 2
+
+A fleet run writes `version: 2`. It adds what a later run needs to plan from file names alone:
+
+| Field | Meaning |
+|-------|---------|
+| `version` | `2`; absent means version 1. A newer version than the app knows is refused |
+| `lastFullScanAt` | When every file on the drive was last measured |
+| `images[].xmpSize` | Size of the sidecar on the drive, `0` when there is none |
+| `images[].xmpMtime` | Modification time (ms) of the sidecar that was copied |
+
+Preview and run list the names on the drive, take sizes from the manifest, and measure only files the
+manifest does not know. Every file is measured when the manifest is version 1, when
+`lastFullScanAt` is over 30 days old, or after a run that did not finish. In between, a photo damaged or
+replaced on the drive under the same name is not noticed, so the run compares a photo's real size with the
+manifest right before removing it.
+
+A sidecar is copied again when its size differs or when the library's is more than 2 s newer. Rating and
+label edits often keep the size.
+
+The preview saves the plan as `backup-plans/drive-<n>-of-<N>.csv` in the app's data folder: one line per
+photo with the action (`add`, `delete`, `update xmp`, `skip`) and the reason.
 
 ### Placement tiers
 

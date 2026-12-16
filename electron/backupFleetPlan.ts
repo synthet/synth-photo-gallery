@@ -39,6 +39,8 @@ export type FleetPhoto = {
     hash: string;
     sourceSize: number;
     sourceXmpSize: number;
+    /** Modification time (ms) of the library sidecar. */
+    sourceXmpMtime?: number;
 };
 
 export type PlacedPhoto = {
@@ -46,10 +48,18 @@ export type PlacedPhoto = {
     tier: FleetTier;
     /** 0-based rank in the burst; -1 for rejected photos. */
     rank: number;
+    /** 1-based drive this photo was dealt to; absent when it belongs to every drive or to none. */
+    owner?: number;
 };
 
 /** A photo file already on the destination. */
-export type FleetResident = { relPath: string; size: number; xmpSize: number };
+export type FleetResident = {
+    relPath: string;
+    size: number;
+    xmpSize: number;
+    /** Time of the sidecar that was copied; null or absent when unknown. */
+    xmpMtime?: number | null;
+};
 
 export type FleetEviction = PlacedPhoto & { resident: FleetResident };
 export type FleetCopy = { placed: PlacedPhoto; evict: FleetEviction[] };
@@ -132,17 +142,28 @@ export function placeFleetPhotos(photos: readonly FleetPhoto[], drive: FleetDriv
         burst.sort((a, b) => b.score - a.score || a.id - b.id);
         const groupKey = clusterGroupKey(burst.map((p) => p.id));
         burst.forEach((photo, rank) => {
-            let tier: FleetTier;
-            if (rank < mirrorTopN) tier = 'mirror';
-            else if (drive.mirrorOnly) tier = 'excluded';
-            else tier = assignShard(rank - mirrorTopN, groupKey, drive.size) === drive.ordinal - 1 ? 'shard' : 'offshard';
-            placed.push({ photo, rank, tier });
+            if (rank < mirrorTopN) placed.push({ photo, rank, tier: 'mirror' });
+            else if (drive.mirrorOnly) placed.push({ photo, rank, tier: 'excluded' });
+            else {
+                const owner = assignShard(rank - mirrorTopN, groupKey, drive.size) + 1;
+                placed.push({ photo, rank, owner, tier: owner === drive.ordinal ? 'shard' : 'offshard' });
+            }
         });
     }
     return placed;
 }
 
 const TIER_ORDER: Record<FleetTier, number> = { mirror: 0, shard: 1000, archive: 2000, offshard: 3000, excluded: 4000 };
+
+/** FAT-family drives store times to the nearest 2 s. */
+const MTIME_TOLERANCE_MS = 2000;
+
+/** An edited rating often keeps the sidecar's size, so a newer library sidecar counts as well. */
+function sidecarIsStale(photo: FleetPhoto, resident: FleetResident): boolean {
+    if (photo.sourceXmpSize === 0) return false;
+    if (photo.sourceXmpSize !== resident.xmpSize) return true;
+    return !!resident.xmpMtime && (photo.sourceXmpMtime ?? 0) > resident.xmpMtime + MTIME_TOLERANCE_MS;
+}
 
 /** Lower = more important. P1 comes before P2, then the other tiers. */
 function priority(p: PlacedPhoto): number {
@@ -185,7 +206,7 @@ export function planFleetDrive(input: {
         }
         plan.present.push(p);
         removable.push({ ...p, resident });
-        if (p.photo.sourceXmpSize > 0 && p.photo.sourceXmpSize !== resident.xmpSize) plan.sidecars.push(p);
+        if (sidecarIsStale(p.photo, resident)) plan.sidecars.push(p);
     }
     plan.unknown = input.residents.filter((r) => !matched.has(relKey(r.relPath)));
 
@@ -225,4 +246,30 @@ export function planFleetDrive(input: {
     plan.present = plan.present.filter((p) => !evicted.has(p.photo.id));
     plan.sidecars = plan.sidecars.filter((p) => !evicted.has(p.photo.id));
     return plan;
+}
+
+function reason(p: PlacedPhoto): string {
+    if (p.tier === 'mirror') return `P${p.rank + 1} of its burst`;
+    if (p.tier === 'archive') return 'rejected, kept on this drive';
+    if (p.rank < 0) return 'rejected';
+    if (p.tier === 'excluded') return `P${p.rank + 1}, not among the best`;
+    return p.tier === 'shard' ? `P${p.rank + 1}, this drive's share` : `P${p.rank + 1}, belongs to drive ${p.owner}`;
+}
+
+/** The whole plan as CSV, so the photos to add, delete or skip can be filtered and checked. */
+export function fleetPlanCsv(plan: FleetPlan): string {
+    const line = (action: string, why: string, relPath: string, size: number, p?: PlacedPhoto): string =>
+        [action, why, p ? p.photo.score.toFixed(3) : '', (size / 1024 ** 2).toFixed(1), relPath]
+            .map((field) => (/[",\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field))
+            .join(',');
+    return [
+        'action,reason,score,size_mb,path',
+        ...plan.copies.map(({ placed: p }) => line('add', reason(p), p.photo.relPath, p.photo.sourceSize, p)),
+        ...plan.copies.flatMap((c) => c.evict).map((p) => line('delete', reason(p), p.resident.relPath, p.resident.size, p)),
+        ...plan.sidecars.map((p) => line('update xmp', 'the library sidecar is newer', p.photo.relPath, p.photo.sourceXmpSize, p)),
+        ...plan.omitted.map((p) => line('skip', `no room: ${reason(p)}`, p.photo.relPath, p.photo.sourceSize, p)),
+        ...plan.changed.map((p) => line('skip', 'differs from the library, kept', p.photo.relPath, p.photo.sourceSize, p)),
+        ...plan.unknown.map((r) => line('skip', 'not in the library, kept', r.relPath, r.size)),
+        ...plan.present.map((p) => line('skip', `already here: ${reason(p)}`, p.photo.relPath, p.photo.sourceSize, p)),
+    ].join('\r\n') + '\r\n';
 }

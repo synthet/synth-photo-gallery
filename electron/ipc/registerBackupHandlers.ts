@@ -7,16 +7,17 @@ import { resolveConfigPath } from '../e2eHooks';
 import { copyFileAtomic } from '../atomicCopy';
 import { buildBackupPlan, buildFleetPhotos } from '../backupPipeline';
 import {
+    fleetPlanCsv,
     parseFleetDrive,
     placeFleetPhotos,
     planFleetDrive,
-    relKey,
     usesFleetPlan,
     type FleetDrive,
     type FleetPlan,
     type PlacedPhoto,
 } from '../backupFleetPlan';
 import { runFleetPlan } from '../backupFleetRun';
+import { applyScan, parseManifest, scanFleetDestination, type FleetScanResult } from '../backupManifest';
 import {
     reconcileManifestWithDiskReport,
     reconcileHasSignificantDrift,
@@ -120,13 +121,11 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         const manifestPath = path.join(targetPath, 'manifest.json');
         let manifest: BackupManifest = { updatedAt: new Date().toISOString(), images: [] };
         if (fs.existsSync(manifestPath)) {
-            try {
-                const content = await fs.promises.readFile(manifestPath, 'utf-8');
-                // Large manifests: yield before sync JSON.parse so the UI can paint.
-                await new Promise<void>((r) => setImmediate(r));
-                manifest = JSON.parse(content);
-                await new Promise<void>((r) => setImmediate(r));
-            } catch { /* ignore corrupted manifest */ }
+            const content = await fs.promises.readFile(manifestPath, 'utf-8');
+            // Large manifests: yield before sync JSON.parse so the UI can paint.
+            await new Promise<void>((r) => setImmediate(r));
+            manifest = parseManifest(content);
+            await new Promise<void>((r) => setImmediate(r));
         }
         return { manifest, manifestPath };
     }
@@ -244,7 +243,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         targetPath: string,
         drive: FleetDrive,
         backupConfig: BackupConfig,
-        scan: DestinationScanResult,
+        scan: FleetScanResult,
         onProgress?: (current: number, total: number) => void,
     ): Promise<{ plan: FleetPlan; placed: PlacedPhoto[]; skippedLayout: number; missingSource: number }> {
         const freeBytes = await getVolumeFreeBytes(targetPath);
@@ -262,11 +261,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         const placed = placeFleetPhotos(photos, drive, backupConfig.mirrorTopN);
         const plan = planFleetDrive({
             placed,
-            residents: [...scan.diskMap].map(([relPath, size]) => ({
-                relPath,
-                size,
-                xmpSize: scan.xmpSizes?.get(relKey(xmpSidecarPath(relPath))) ?? 0,
-            })),
+            residents: scan.residents,
             drive,
             freeBytes,
             capacityBytes,
@@ -291,6 +286,20 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         };
     }
 
+    /** Save the plan where it can be opened in a spreadsheet; the backup works without it. */
+    async function writePlanList(drive: FleetDrive, plan: FleetPlan): Promise<string | undefined> {
+        const listPath = path.join(app.getPath('userData'), 'backup-plans', `drive-${drive.ordinal}-of-${drive.size}.csv`);
+        try {
+            await fs.promises.mkdir(path.dirname(listPath), { recursive: true });
+            // The byte order mark makes Excel read file names as UTF-8.
+            await fs.promises.writeFile(listPath, String.fromCharCode(0xfeff) + fleetPlanCsv(plan), 'utf8');
+            return listPath;
+        } catch (e) {
+            console.warn('[Backup] Could not write the plan list:', e);
+            return undefined;
+        }
+    }
+
     const countTier = (placed: readonly PlacedPhoto[], tier: PlacedPhoto['tier']): number =>
         placed.filter((p) => p.tier === tier).length;
 
@@ -300,9 +309,9 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         drive: FleetDrive,
         backupConfig: BackupConfig,
     ): Promise<BackupPreviewInfo> {
-        const scan = await scanBackupDestination(targetPath, { withXmpSizes: true });
+        const scan = await scanFleetDestination(targetPath, manifest);
         const { plan, placed } = await computeFleetPlan(targetPath, drive, backupConfig, scan);
-        const fleetPlan = summarizeFleetPlan(plan);
+        const fleetPlan = { ...summarizeFleetPlan(plan), listPath: await writePlanList(drive, plan) };
         return {
             minScore: 0,
             candidateCount: placed.length,
@@ -505,7 +514,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
 
         try {
             const content = await fs.promises.readFile(manifestPath, 'utf8');
-            const manifest = JSON.parse(content) as BackupManifest;
+            const manifest = parseManifest(content);
             const manifestBytes = sumManifestBytes(manifest.images);
             const { usableBytes, freeBufferBytes } = computeUsableBytes(freeBytes, capacityBytes, manifestBytes);
             // Raw declared values, not `resolveFleet`: the modal edits what is on the drive,
@@ -728,19 +737,22 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             });
 
             const drive = parseFleetDrive(manifest, backupConfig.distributionEnabled);
-            const scan = await scanBackupDestination(targetPath, {
-                withXmpSizes: usesFleetPlan(drive),
-                onProgress: (found, detail) => {
-                    sendProgress({
-                        phase: 'scanning',
-                        current: found,
-                        total: Math.max(found, 1),
-                        detail,
-                    });
-                },
-            });
+            const onScanProgress = (found: number, detail: string) => {
+                sendProgress({
+                    phase: 'scanning',
+                    current: found,
+                    total: Math.max(found, 1),
+                    detail,
+                });
+            };
+            const fleetScan = usesFleetPlan(drive)
+                ? await scanFleetDestination(targetPath, manifest, { onProgress: onScanProgress })
+                : null;
+            const scan: DestinationScanResult = fleetScan
+                ?? await scanBackupDestination(targetPath, { onProgress: onScanProgress });
             log.stage('destination scanned', {
                 files: scan.diskMap.size,
+                measured: fleetScan?.full ?? true,
                 xmpOnlyDirs: scan.xmpOnlyDirs,
             });
 
@@ -756,6 +768,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 xmpOnlyDirs: scan.xmpOnlyDirs,
             });
             const reconcileResult = reconcileManifestWithDisk(manifest, scan.diskMap);
+            if (fleetScan) applyScan(manifest, fleetScan);
             log.stage('manifest reconciled', {
                 adopted: reconcileResult.adopted,
                 droppedMissing: reconcileResult.droppedMissing,
@@ -783,9 +796,9 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                 await persistManifest();
             }
 
-            if (usesFleetPlan(drive)) {
+            if (fleetScan) {
                 const { plan, skippedLayout, missingSource } = await computeFleetPlan(
-                    targetPath, drive, backupConfig, scan,
+                    targetPath, drive, backupConfig, fleetScan,
                     (current, total) => sendProgress({
                         phase: 'calculating', current, total, detail: 'Checking library files…',
                     }),
@@ -798,6 +811,9 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                         + 'Open the backup again and confirm the removal.',
                     );
                 }
+                // Cleared while copying: after an interrupted run the next one measures every file.
+                const { lastFullScanAt } = manifest;
+                delete manifest.lastFullScanAt;
                 const run = await runFleetPlan({
                     targetPath,
                     plan,
@@ -806,6 +822,10 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                     checkpointEvery: MANIFEST_CHECKPOINT_INTERVAL,
                     onProgress: (current, total, detail) => sendProgress({ phase: 'copying', current, total, detail }),
                 });
+                if (!run.stoppedEarly) {
+                    manifest.lastFullScanAt = lastFullScanAt;
+                    await persistManifest();
+                }
                 const emptyDirsPruned = run.removedRelPaths.length > 0
                     ? await pruneEmptyDirs(targetPath, run.removedRelPaths)
                     : 0;

@@ -234,10 +234,7 @@ export type DestinationScanResult = {
     /** Lowercased relPath keys for case-insensitive lookup. */
     diskKeys: Set<string>;
     /** Directories that contain only .xmp sidecars. */
-    xmpOnlyDirs: number;
-    /** Lowercased relPath of each .xmp → size; filled only with `withXmpSizes`. */
-    xmpSizes?: Map<string, number>;
-};
+    xmpOnlyDirs: number;};
 
 /**
  * Recursive walk of a backup destination → relPath → size.
@@ -249,12 +246,8 @@ export async function scanBackupDestination(
     options?: {
         onProgress?: (found: number, detail: string) => void;
         /** Yield after this many files (default 64). */
-        yieldEvery?: number;
-        withXmpSizes?: boolean;
-    },
-): Promise<DestinationScanResult> {
-    const xmpSizes = options?.withXmpSizes ? new Map<string, number>() : undefined;
-    const diskMap = new Map<string, number>();
+        yieldEvery?: number;    },
+): Promise<DestinationScanResult> {    const diskMap = new Map<string, number>();
     const diskKeys = new Set<string>();
     let xmpOnlyDirs = 0;
     let found = 0;
@@ -290,12 +283,7 @@ export async function scanBackupDestination(
             if (lower === 'manifest.json' || lower.startsWith('manifest.json.')) continue;
             const ext = path.extname(base).toLowerCase();
             if (ext === '.xmp') {
-                hasXmp = true;
-                if (xmpSizes) {
-                    const st = await fs.promises.stat(full).catch(() => null);
-                    if (st) xmpSizes.set(normalizeRelKey(path.relative(targetPath, full)), st.size);
-                }
-                continue;
+                hasXmp = true;                continue;
             }
             if (!BACKUP_IMAGE_EXTENSIONS.has(ext)) {
                 hasOther = true;
@@ -331,7 +319,7 @@ export async function scanBackupDestination(
 
     await walk(targetPath);
     onProgress?.(found, `Scanned ${found.toLocaleString()} files on destination`);
-    return { diskMap, diskKeys, xmpOnlyDirs, ...(xmpSizes ? { xmpSizes } : {}) };
+    return { diskMap, diskKeys, xmpOnlyDirs };
 }
 
 /** Allocation unit of the destination volume; 4 KiB when unknown. */

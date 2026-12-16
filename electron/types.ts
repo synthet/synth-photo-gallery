@@ -390,10 +390,18 @@ export interface BackupManifestEntry {
     score: number;
     size: number;
     hash: string;
+    /** Version 2: size of the sidecar on the drive, 0 when there is none. */
+    xmpSize?: number;
+    /** Version 2: modification time (ms) of the library sidecar that was copied. */
+    xmpMtime?: number;
 }
 
 export interface BackupManifest {
+    /** Absent = version 1. See electron/backupManifest.ts. */
+    version?: number;
     updatedAt: string;
+    /** Version 2: when every file on the drive was last measured. */
+    lastFullScanAt?: string;
     /**
      * 1-based position of this drive within a multi-drive backup fleet. Set together with
      * `fleetSize` via `backup:set-fleet-identity`; absent means standalone.
@@ -482,6 +490,8 @@ export interface BackupFleetSummary {
     unknownKept: number;
     omitted: number;
     sidecars: number;
+    /** CSV with every photo to add, delete or skip, and why. */
+    listPath?: string;
 }
 
 export interface BackupRunOptions {

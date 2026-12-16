@@ -118,6 +118,54 @@ describe('fleet backup through the IPC handlers', () => {
         expect(result).toMatchObject({ copied: 0, rotatedOut: 0, skipped: 2 });
     });
 
+    it('upgrades the manifest, then previews without measuring the drive again', async () => {
+        await call('backup:run', { targetPath: dst, confirmMassDelete: true });
+        expect(readManifest()).toMatchObject({ version: 2, driveOrdinal: 1 });
+        expect(Date.parse(readManifest().lastFullScanAt)).toBeGreaterThan(0);
+
+        const stat = vi.spyOn(fs.promises, 'stat');
+        const preview = (await call('backup:preview', dst)).data as Record<string, unknown>;
+        expect(preview.fleetPlan).toMatchObject({ copies: 0, removals: 0, present: 2 });
+        expect(stat.mock.calls.filter(([file]) => /\.(nef|xmp)$/i.test(String(file)) && String(file).startsWith(dst))).toEqual([]);
+    });
+
+    it('copies a sidecar edited since the last run, even at the same size', async () => {
+        fs.writeFileSync(path.join(src, 'P1.xmp'), 'rating=1');
+        await call('backup:run', { targetPath: dst, confirmMassDelete: true });
+        fs.writeFileSync(path.join(src, 'P1.xmp'), 'rating=5');
+        fs.utimesSync(path.join(src, 'P1.xmp'), new Date(), new Date(Date.now() + 60_000));
+        await call('backup:run', { targetPath: dst });
+        expect(fs.readFileSync(path.join(dst, rel(1)).replace('.NEF', '.xmp'), 'utf8')).toBe('rating=5');
+    });
+
+    it('does not mark the drive as measured while copying, so a cut-short run is checked in full', async () => {
+        const written: unknown[] = [];
+        const rename = fs.promises.rename;
+        vi.spyOn(fs.promises, 'rename').mockImplementation(async (from, to) => {
+            if (String(to).endsWith('manifest.json')) written.push(JSON.parse(fs.readFileSync(from, 'utf8')).lastFullScanAt);
+            await rename(from, to);
+        });
+        await call('backup:run', { targetPath: dst, confirmMassDelete: true });
+        expect(written.at(-2)).toBeUndefined();
+        expect(written.at(-1)).toEqual(expect.any(String));
+    });
+
+    it('writes the list of photos to add, delete and skip', async () => {
+        const preview = (await call('backup:preview', dst)).data as { fleetPlan: { listPath: string } };
+        const csv = fs.readFileSync(preview.fleetPlan.listPath, 'utf8');
+        expect(csv).toMatch(/^.?action,reason,score,size_mb,path/);
+        expect(csv).toContain('add,P1 of its burst');
+        expect(csv).toContain('delete,rejected');
+        expect(preview.fleetPlan.listPath.startsWith(dst)).toBe(false);
+    });
+
+    it('refuses a damaged manifest instead of starting an empty one', async () => {
+        fs.writeFileSync(path.join(dst, 'manifest.json'), '{"updatedAt":');
+        expect(JSON.stringify(await call('backup:run', { targetPath: dst, confirmMassDelete: true }))).toContain('damaged');
+        expect(fs.readFileSync(path.join(dst, 'manifest.json'), 'utf8')).toBe('{"updatedAt":');
+        expect(onDrive()).toEqual(['P3.NEF']);
+    });
+
     it('saves and clears the per-drive settings', async () => {
         await call('backup:set-fleet-identity', dst, 3, 3, { archiveRejected: true, capacityLimitBytes: 500 });
         expect(readManifest()).toMatchObject({ driveOrdinal: 3, archiveRejected: true, capacityLimitBytes: 500 });

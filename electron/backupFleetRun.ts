@@ -3,7 +3,7 @@
  *
  * Space is freed one copy at a time, so an interrupted run has removed no more than the copies
  * it made needed. A photo is removed only while its library original is still readable and has
- * the same size.
+ * the same size, and only if the file on the drive has the size the plan expects.
  */
 
 import fs from 'fs';
@@ -59,7 +59,8 @@ export async function runFleetPlan(options: {
         await persistManifest();
     };
     const record = ({ photo }: PlacedPhoto, size: number, hash: string): void => {
-        rows.set(relKey(photo.relPath), { id: photo.id, relPath: photo.relPath, score: photo.score, size, hash });
+        const { xmpSize, xmpMtime } = rows.get(relKey(photo.relPath)) ?? {};
+        rows.set(relKey(photo.relPath), { id: photo.id, relPath: photo.relPath, score: photo.score, size, hash, xmpSize, xmpMtime });
     };
 
     for (const p of plan.present) record(p, p.photo.sourceSize, p.photo.hash);
@@ -71,7 +72,12 @@ export async function runFleetPlan(options: {
 
     const copySidecar = async ({ photo }: PlacedPhoto): Promise<boolean> => {
         try {
-            await copyFileAtomic(xmpSidecarPath(photo.sourcePath), xmpSidecarPath(path.join(targetPath, photo.relPath)));
+            const source = xmpSidecarPath(photo.sourcePath);
+            // Read before copying: an edit made meanwhile then looks newer next time.
+            const { size, mtimeMs } = await fs.promises.stat(source);
+            await copyFileAtomic(source, xmpSidecarPath(path.join(targetPath, photo.relPath)));
+            const row = rows.get(relKey(photo.relPath));
+            if (row) Object.assign(row, { xmpSize: size, xmpMtime: Math.floor(mtimeMs) });
             return true;
         } catch (e) {
             result.warnings.push(`Sidecar not copied for ${photo.relPath}: ${e instanceof Error ? e.message : String(e)}`);
@@ -95,6 +101,9 @@ export async function runFleetPlan(options: {
                 for (const old of evict) {
                     if (await sizeOf(old.photo.sourcePath) !== old.resident.size) {
                         throw new Error(`no room: ${old.resident.relPath} was kept because its original is missing or changed`);
+                    }
+                    if (await sizeOf(path.join(targetPath, old.resident.relPath)) !== old.resident.size) {
+                        throw new Error(`no room: ${old.resident.relPath} was kept because its size on the drive is not what the manifest says`);
                     }
                 }
                 for (const old of evict) {

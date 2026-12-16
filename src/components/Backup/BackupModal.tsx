@@ -418,6 +418,22 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     <br />
                                     Left alone: <strong>{preview.fleetPlan.changedKept.toLocaleString()}</strong> that differ from the library,{' '}
                                     <strong>{preview.fleetPlan.unknownKept.toLocaleString()}</strong> not in the library
+                                    {preview.fleetPlan.listPath && (
+                                        <>
+                                            <br />
+                                            <button
+                                                type="button"
+                                                title="Opens the folder with a CSV of every photo to add, delete or skip, and why"
+                                                onClick={() => void bridge.revealInExplorer(preview.fleetPlan!.listPath!)}
+                                                style={{
+                                                    marginTop: 6, padding: '4px 10px', background: 'transparent', borderRadius: 4,
+                                                    border: '1px solid currentColor', color: 'inherit', cursor: 'pointer', fontSize: '0.85em',
+                                                }}
+                                            >
+                                                Show the full list
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             )}
                             {!preview.fleetPlan && (preview.wouldRotateOut ?? 0) > 0 && (

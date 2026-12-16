@@ -52,6 +52,26 @@ const manifestOf = (...images: BackupManifest['images']): BackupManifest =>
     ({ updatedAt: '', driveOrdinal: 2, fleetSize: 3, images });
 
 describe('runFleetPlan', () => {
+    it('keeps a photo whose size on the drive is not what the manifest said', async () => {
+        const incoming = placed(1, 'new-photo');
+        const old = placed(2, 'old-photo');
+        const resident = putOnDrive(old, 'something else');
+        const plan = emptyPlan({ copies: [{ placed: incoming, evict: [{ ...old, resident: { ...resident, size: 9 } }] }] });
+        const r = await run(plan, manifestOf());
+        expect(r).toMatchObject({ copied: 0, removed: 0 });
+        expect(r.errors[0]).toContain('manifest says');
+        expect(fs.readdirSync(path.join(dst, 'Z8'))).toEqual(['P2.NEF']);
+    });
+
+    it('records the copied sidecar and keeps what is known about photos already there', async () => {
+        const incoming = placed(1, 'new-photo', '<xmp/>');
+        const here = placed(2, 'old-photo');
+        const manifest = manifestOf({ id: 0, relPath: here.photo.relPath, score: 0, size: 9, hash: '', xmpSize: 3, xmpMtime: 5 });
+        await run(emptyPlan({ copies: [{ placed: incoming, evict: [] }], present: [here] }), manifest);
+        const mtime = Math.floor(fs.statSync(path.join(src, 'P1.xmp')).mtimeMs);
+        expect(manifest.images).toMatchObject([{ id: 2, xmpSize: 3, xmpMtime: 5 }, { id: 1, xmpSize: 6, xmpMtime: mtime }]);
+    });
+
     it('removes the planned photo with its sidecar, then copies the new one', async () => {
         const incoming = placed(1, 'new-photo', '<xmp/>');
         const old = placed(2, 'old-photo');

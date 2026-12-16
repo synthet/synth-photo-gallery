@@ -126,6 +126,7 @@ export async function buildFleetPhotos(
                 hash: img.image_hash || '',
                 sourceSize: source.size,
                 sourceXmpSize: xmp?.size ?? 0,
+                sourceXmpMtime: xmp ? Math.floor(xmp.mtimeMs) : undefined,
             });
         }));
         options.onProgress?.(Math.min(i + FLEET_STAT_CONCURRENCY, images.length), images.length);

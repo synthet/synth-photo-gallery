@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     assignDestinationPaths,
+    fleetPlanCsv,
     parseFleetDrive,
     placeFleetPhotos,
     planFleetDrive,
@@ -157,10 +158,33 @@ describe('planFleetDrive', () => {
         expect(p.copies.every((c) => c.evict.length === 0)).toBe(true);
     });
 
+    it('updates a sidecar that is newer in the library but has the same size', () => {
+        const ph = photo(1, { sourceXmpSize: 7, sourceXmpMtime: 100_000 });
+        const stale = (xmpMtime: number | null) =>
+            plan([ph], [resident(ph, { xmpMtime })], drive(), { freeBytes: 100 }).sidecars.length;
+        expect(stale(50_000)).toBe(1);
+        expect(stale(99_000)).toBe(0);
+        expect(stale(null)).toBe(0);
+    });
+
     it('lists sidecars that changed on an otherwise identical photo', () => {
         const ph = photo(1, { sourceXmpSize: 7 });
         const p = plan([ph], [resident(ph, { xmpSize: 5 })], drive(), { freeBytes: 100 });
         expect(p.sidecars.map((s) => s.photo.id)).toEqual([1]);
+    });
+});
+
+describe('fleetPlanCsv', () => {
+    it('gives every photo an action and a reason', () => {
+        const burst = Array.from({ length: 4 }, (_, i) => photo(i + 1));
+        const gone = photo(20, { rejected: true, stackId: 5, relPath: 'Z8/a, b/X.NEF' });
+        const old: FleetResident = { relPath: 'OLD.NEF', size: 1, xmpSize: 0 };
+        const csv = fleetPlanCsv(plan([...burst, gone], [resident(gone), old], drive(), { freeBytes: 0 }));
+        expect(csv).toContain('add,P1 of its burst,');
+        expect(csv).toContain('delete,rejected,0.980,0.0,"Z8/a, b/X.NEF"');
+        expect(csv).toContain('skip,"not in the library, kept",,0.0,OLD.NEF');
+        expect(csv).toMatch(/skip,"?no room: P\d, (this drive's share|belongs to drive \d)/);
+        expect(csv.trim().split('\r\n')).toHaveLength(1 + 4 + 1 + 1);
     });
 });
 
