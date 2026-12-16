@@ -29,6 +29,7 @@ export interface ProcessMemorySnapshot {
 
 import type {
     AppConfig,
+    BackupFleetOptions,
     BackupProgress,
     BackupResult,
     BackupPreviewInfo,
@@ -66,6 +67,7 @@ import type { KeepOneReviewResult } from '../electron/keepOneReview';
 
 export type {
     AppConfig,
+    BackupFleetOptions,
     BackupPreviewInfo,
     BackupProgress,
     BackupResult,
@@ -236,6 +238,7 @@ declare global {
                 targetPath: string,
                 driveOrdinal: number,
                 fleetSize: number,
+                options?: BackupFleetOptions,
             ) => Promise<{ ordinal: number; size: number }>;
             backupRun: (
                 targetPath: string,

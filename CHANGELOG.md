@@ -4,7 +4,27 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ## [Unreleased]
 
+## [7.34.0] — 2026-12-15
+
+### Added
+- **Burst-aware backup sets**: On a set of numbered drives, the two best photos of each burst go to every drive and the rest are dealt out one drive at a time. A drive can also keep rejected photos, keep only the best photos, or use at most a set amount of space. The Backup window shows how many photos will be copied and removed before you start.
+- **List of planned backup changes**: "Show the full list" in the Backup window shows a CSV file in Explorer with every photo the run would add, delete or skip, and why.
+- **Links to a picture in the web version** (#289): The address bar now includes the open picture (`?image=<id>`), so you can bookmark or share it, and Back closes the viewer.
+- **Bird eyes in the web version** (#292): The viewer now draws eye points and the local eyes and head diagnostic, like the desktop app.
+
+### Changed
+- **Free space kept on backup drives**: Backup stops adding photos when 2% of the drive is left free, and the Backup window shows the amount. Set `backup.reserveFraction` (0 to 0.5) to change it; it was ignored before.
+- **Less scanning on repeat backups**: After its next run, a numbered drive remembers the size of every photo and sidecar, so later backups read only file names from it. This helps most on network folders. Every file is measured again after 30 days or an unfinished run.
+- **Full drives in a backup set make room**: A drive in a set removes less important photos when a more important one needs the space, after you confirm. It never removes photos that aren't in the library or that differ from the library file.
+- **Backup no longer overwrites changed copies**: If a photo on the drive has a different size from the library file, the copy on the drive is kept. On a single drive, set `backup.replaceChanged` to `true` to replace it.
+
 ### Fixed
+- **Edited ratings missing from backups**: On a numbered drive, a sidecar file edited without changing its size is now copied again.
+- **Damaged backup manifest**: Backup now stops and points to `manifest.json.bak` instead of starting over with an empty list, which also lost the drive's number.
+- **Backup sets stopped splitting on full drives**: Once a drive was nearly full, every photo was treated as "keep on every drive", so the drives stored mostly the same photos.
+- **Photos with the same destination name**: Two photos that map to one file name no longer overwrite each other.
+- **Live updates in the web version** (#290): The browser now connects to an address it can reach instead of the Docker service name, so live updates arrive.
+- **Image ID link from another PC** (#288): In the web version, the link now opens the backend on the PC that hosts the gallery, not on the PC you're viewing from.
 - **`npm run test:db`**: runs the backend's test-DB setup again on Windows. The old `cd ../synth-photo-engine || cd ../image-scoring-pipeline && python …` chain skipped Python under cmd.exe once the new folder existed. `scripts/run-pipeline-python.mjs` now finds the backend checkout (`PIPELINE_REPO_DIR`, then `../synth-photo-engine`, then `../image-scoring-pipeline`) and runs Python there.
 - **Revealing and exporting files** (#300): Reveal in Explorer and Export EXIF now refuse a path that isn't absolute, contains a `..` segment or points at a network share, like folder selection does.
 - **Folder selection errors** (#118, #120): The app now rejects a selection path that isn't absolute, contains a `..` segment or points at a network share, and logs a failed update instead of hiding it, so the File menu's state can be diagnosed.

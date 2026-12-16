@@ -11,6 +11,11 @@ timestamp: 2026-10-05T00:00:00Z
 
 Chronological record of wiki maintenance activities. Newest entries first.
 
+## 2026-12
+
+- 2026-12-15: updated — [architecture/backup-feature.md](architecture/backup-feature.md): manifest version 2, fast destination scan, sidecar freshness and the plan list for fleet drives.
+- 2026-12-15: updated — [architecture/backup-feature.md](architecture/backup-feature.md): fleet section rewritten for burst ranking, per-drive settings (`mirrorOnly`, `archiveRejected`, `capacityLimitBytes`) and making room on full drives; added `mirrorTopN` and `replaceChanged`.
+
 ## 2026-11
 
 - 2026-11-02: created — [driftara contract](technical/DRIFTARA_MCP.md) and [driftara architecture](architecture/03-driftara-mcp.md) for the single gallery MCP server + CLI (#236). Updated [guides/05-mcp-compact-servers.md](guides/05-mcp-compact-servers.md) (superseded note), [architecture/README.md](architecture/README.md) and [README.md](README.md).

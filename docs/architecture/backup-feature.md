@@ -4,7 +4,7 @@ title: "Backup feature specification (Gallery)"
 description: "Canonical specification for the Backup feature in image-scoring-gallery (Electron main process, DB layer, preload, BackupModal). File references are repo-relative."
 resource: "docs/architecture/backup-feature.md"
 tags: ["architecture", "gallery-docs"]
-timestamp: 2026-08-29T00:00:00Z
+timestamp: 2026-12-16T03:40:00Z
 ---
 
 # Backup feature specification (Gallery)
@@ -44,11 +44,13 @@ flowchart LR
 | `pairBatchSize` | `500` | Max IDs per pgvector pair-query batch |
 | `pruneStaleFiles` | **`false`** | When true, delete destination files no longer in the current plan (mirror mode) |
 | `pruneDroppedForSpace` | **`false`** | When true, delete destination copies dropped for insufficient disk space |
-| `reserveFraction` | *(computed)* | **Derived at run time:** `manifestBytes / capacityBytes`. Existing backup size is reserved; only the remainder (capped by free space) is available for new copies. The `backup.reserveFraction` config key is ignored. |
+| `reserveFraction` | `0.02` | **Keep-free buffer:** fraction of destination capacity (clamped 0–0.5) left free. New copies are budgeted from `free − capacity × reserveFraction`, further capped by `capacity − manifestBytes`. Items fully on the destination (image + XMP) never consume the budget; partially present ones can be dropped for space (and deleted only if `pruneDroppedForSpace` is on). No buffer when capacity is unknown. |
 | `includeCurated` | **`true`** | Include curated picks below `minScore`; exempt picks from near-dupe trim |
 | `rotateLowScores` | **`false`** | Opt-in: evict lower-scoring residents to admit higher-scoring drops |
 | `rotateScoreMargin` | `0.05` | Incoming must beat resident score by this margin to rotate |
 | `distributionEnabled` | **`true`** | Master switch for multi-drive fleet distribution; already a no-op unless the destination manifest declares `fleetSize > 1` |
+| `mirrorTopN` | `2` | Fleet drives: how many of each burst's best photos go to every drive |
+| `replaceChanged` | **`false`** | Standalone drives only: replace an existing copy whose size differs from the library file. Off, the existing copy is kept and counted in `changedKept` |
 
 Parsed by [`electron/backupConfig.ts`](../../electron/backupConfig.ts). `maxPerCluster` is scaled down when destination free space is tight (`effectiveMaxPerCluster`).
 
@@ -58,7 +60,7 @@ Use **`minScore: 0.7`** for a curated export; **`0` or `0.5`** for broader archi
 
 ## Pipeline (`backup:run` in `electron/ipc/registerBackupHandlers.ts`)
 
-1. Load `manifest.json` (or empty).
+1. Load `manifest.json` (or start empty if there is none; a damaged file stops the run).
 2. **Scan destination** and **reconcile** (drop phantoms, adopt orphans as `id: 0`); skip-copy uses disk size match.
 3. Query **`getAllScoredImagesForBackup(minScore, { includeCurated })`** — includes `capture_date`, `stack_id`, `is_pick`.
 4. Estimate disk pressure (sampled mean source size + present-candidate adjustment) → dynamic similarity threshold + effective `maxPerCluster`.
@@ -113,7 +115,7 @@ Audit tool: [`scripts/audit-backup-manifest-diff.mjs`](../../scripts/audit-backu
 | `backup:run` | `{ targetPath, confirmMassDelete? }` |
 | `backup:progress` | `BackupProgress` |
 | `backup:check-target` | manifest summary (incl. declared `driveOrdinal` / `fleetSize`) |
-| `backup:set-fleet-identity` | `(targetPath, driveOrdinal, fleetSize)` → `FleetIdentity` |
+| `backup:set-fleet-identity` | `(targetPath, driveOrdinal, fleetSize, options?)` → `FleetIdentity` |
 
 **`BackupPreviewInfo`:** `minScore`, `candidateCount`, `plannedCount`, `plannedComputed`, `manifestCount`, `wouldDeleteFiles`, `wouldDeleteDroppedForSpace`, `requiresConfirm`, etc. With additive defaults the pre-flight uses a **fast path** (`plannedComputed: false`) that only counts candidates; the exact plan is computed at run time. The full plan is built in preview only when a prune flag is enabled (for accurate delete counts).
 
@@ -130,6 +132,9 @@ Audit tool: [`scripts/audit-backup-manifest-diff.mjs`](../../scripts/audit-backu
 | `electron/backupSelection.ts` | Grouping, stack filter, batched dedup, cross-day |
 | `electron/backupDiversity.ts` | MMR selection |
 | `electron/backupDistribution.ts` | Fleet identity, shard assignment, placement tiers |
+| `electron/backupFleetPlan.ts` | Fleet ranking, placement and room-making plan (pure) |
+| `electron/backupManifest.ts` | Manifest version, fast destination scan for fleet drives |
+| `electron/backupFleetRun.ts` | Carries out a fleet plan: remove, copy, record |
 | `electron/backupSpace.ts` | Disk budget, stale manifest sync, optional file prune |
 | `electron/db.ts` | Queries, embeddings batch |
 | `electron/lensFolderName.ts` | Canonical lens folder segment (`…mm`; Nikon quad parsing) |
@@ -164,69 +169,84 @@ Anything missing, malformed, or out of range degrades to standalone rather than 
 that has not been told its position must keep behaving like a full backup, never silently claim
 drive 1's slice.
 
+### Per-drive settings
+
+Stored in the same `manifest.json` and edited in **BackupModal**:
+
+| Field | Meaning |
+|-------|---------|
+| `mirrorOnly` | Keeps only the top photos of each burst and takes no slice. Works without a drive number, e.g. for a network copy |
+| `archiveRejected` | This drive also keeps rejected photos (`pick_status = -1`, or a Red label with no pick status) |
+| `capacityLimitBytes` | Upper bound on photo bytes here; files that match no library photo count towards it |
+
+### Manifest version 2
+
+A fleet run writes `version: 2`. It adds what a later run needs to plan from file names alone:
+
+| Field | Meaning |
+|-------|---------|
+| `version` | `2`; absent means version 1. A newer version than the app knows is refused |
+| `lastFullScanAt` | When every file on the drive was last measured |
+| `images[].xmpSize` | Size of the sidecar on the drive, `0` when there is none |
+| `images[].xmpMtime` | Modification time (ms) of the sidecar that was copied |
+
+Preview and run list the names on the drive, take sizes from the manifest, and measure only files the
+manifest does not know. Every file is measured when the manifest is version 1, when
+`lastFullScanAt` is over 30 days old, or after a run that did not finish. In between, a photo damaged or
+replaced on the drive under the same name is not noticed, so the run compares a photo's real size with the
+manifest right before removing it.
+
+A sidecar is copied again when its size differs or when the library's is more than 2 s newer. Rating and
+label edits often keep the size.
+
+The preview saves the plan as `backup-plans/<folder>-drive-<n>-of-<N>.csv` in the app's data folder: one line per
+photo with the action (`add`, `delete`, `update xmp`, `skip`) and the reason.
+
 ### Placement tiers
 
-Every planned item gets one tier for *this* drive ([`electron/backupDistribution.ts`](../../electron/backupDistribution.ts)):
+A fleet drive uses its own planner, [`electron/backupFleetPlan.ts`](../../electron/backupFleetPlan.ts).
+Every library photo is ranked inside its stack by score (ties by `id`); rejected photos are left out of
+the ranking. There is no score floor and no similarity dedup.
 
 | Tier | Contents | Behavior |
 |------|----------|----------|
-| `mirror` | curated picks + each cluster's rank-0 keeper | copied to **every** drive |
-| `shard` | rank ≥ 1 keepers whose shard index is this drive | this drive's exclusive slice |
-| `offshard` | rank ≥ 1 keepers owned by another drive | backfill only, if space remains |
-
-Shard assignment:
+| `mirror` | the top `backup.mirrorTopN` (default 2) of each burst, and every unstacked photo | copied to **every** drive, P1 before P2 |
+| `shard` | later ranks dealt to this drive | this drive's exclusive slice |
+| `archive` | rejected photos | only on a drive with `archiveRejected` |
+| `offshard` | later ranks dealt to another drive | leftover space only |
+| `excluded` | everything else | not copied |
 
 ```
-shard(item) = (rankInCluster + fnv1a32(groupKey)) % fleetSize
+shard(item) = (rank - mirrorTopN + fnv1a32(groupKey)) % fleetSize
 drive d (1-based) owns items where shard === d - 1
 ```
 
-- `groupKey` is `cluster:<lowest member id>` — content-derived, so every drive computes the same
-  assignment without coordination, and the same drive computes the same one next run. A run-order
-  cluster index would shift whenever a cluster appeared or disappeared, forcing a full re-copy.
-- The `fnv1a32(groupKey)` stagger rotates the starting drive per cluster. Without it drive 1 would
-  own rank 1 of *every* cluster and drive 3 would only see clusters with four or more keepers.
-- Cluster ranks come from `DedupResult.clusterRanks`; ties are broken by `id` (`compareForKeep`) so
-  ranks — and therefore shards — are stable across runs.
+- `groupKey` is `cluster:<lowest member id>`, so every drive computes the same deal without
+  coordination. The hash varies the starting drive per burst, which keeps the slices even.
+- Placement never depends on free space, so a full drive keeps the same split as an empty one.
+- If two photos map to one destination name, the one filed under that name in the library keeps it and
+  the other gets an ` (id<N>)` suffix.
 
-### Budgeting
+### Making room
 
-`selectPlanProportional` runs in two passes: `mirror ∪ shard` competes for the whole budget first,
-then leftover space is backfilled from `offshard`, so a larger drive is never left half-empty. On a
-standalone drive every item is `shard`, the second pass is empty, and the result is identical to the
-previous single-pass behaviour.
+New copies fit within `free − capacity × reserveFraction`, and within `capacityLimitBytes` when set. A
+drive already inside its buffer swaps photos one for one; nothing is removed just to refill the buffer.
+Sizes are rounded up to the volume's block size, which matters for sidecars on large-block exFAT.
 
-Cluster keeper counts are a **fleet** decision, not a per-drive one:
-[`electron/backupPipeline.ts`](../../electron/backupPipeline.ts) computes a `fleetFillRatio` against
-the *combined* capacity (`usableEstimate × fleetSize`) and feeds
-`effectiveMaxPerCluster(maxPerCluster × fleetSize, fleetFillRatio)`. Sizing against one small drive
-would collapse every cluster to a single keeper (`effectiveMaxPerCluster` returns 1 below a 0.5 fill
-ratio), leaving nothing for the other drives to take. The same ratio raises the per-stack pre-filter
-cap above its historic floor of 2.
+When a `mirror`, `shard` or `archive` photo does not fit, the plan removes photos of a strictly less
+important tier, least important first, and only as many as that copy needs. It never removes a photo that
+matches no library photo, or whose size differs from the library file. The run checks that each library
+original is still readable and unchanged right before removing its copy. Any removal needs the
+confirmation in **BackupModal**.
 
-`roughFillRatio` is unchanged and still reflects this one drive.
+Other drives are not consulted, so a run can remove a photo before its owning drive has copied it. Run the
+drives that take a slice before the one that holds the most backfill.
 
 ### Reporting
 
-`BackupPreviewInfo` gains `driveOrdinal`, `fleetSize`, `mirrorCount`, `shardCount`, `offshardCount`;
-`BackupResult` gains `distribution: { ordinal, size, mirrored, sharded, offshardBackfilled }`.
-
-Fleet membership does **not** disable the additive preview fast path. Building a real plan just to
-show a tier split costs a destination scan plus pgvector dedup over every date group, and
-`BackupModal` disables **Start Backup** (`cursor: wait`) for the whole preview. The fleet position
-comes straight from the manifest and is always reported; the tier counts arrive with `BackupResult`
-after the run, exactly as `plannedCount` already does.
-
-### Worked example
-
-1000 candidates in 250 clusters of 4, each drive holding 500:
-
-| | distinct photos across 3 drives |
-|---|---|
-| before | 500 (all three drives identical) |
-| after | 1000 (250 mirrored leaders + 750 sharded frames) |
-
-Every cluster leader and every curated pick still survives the loss of any single drive.
+The preview builds the full plan and returns it as `BackupPreviewInfo.fleetPlan` (copies, removals, kept,
+no room). `BackupResult` reports `rotatedOut` (removed to make room), `changedKept` and
+`distribution`.
 
 ---
 

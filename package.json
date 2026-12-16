@@ -1,7 +1,7 @@
 {
   "name": "electron-gallery",
   "private": true,
-  "version": "7.33.0",
+  "version": "7.34.0",
   "description": "Synth Photo Gallery — desktop app for Synth Photo libraries",
   "homepage": "https://synthet.github.io",
   "author": "synthet",

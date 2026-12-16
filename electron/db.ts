@@ -2505,7 +2505,9 @@ export async function getAllScoredImagesForBackup(
 ): Promise<ScoredImageForBackup[]> {
     const includeCurated = options.includeCurated !== false;
 
-    const rows = await queryWithOptionalPickStatus<ScoredImageForBackup & { is_pick: number | boolean }>(
+    const rows = await queryWithOptionalPickStatus<
+        ScoredImageForBackup & { is_pick: number | boolean; is_rejected: number | boolean }
+    >(
         (includePickStatus) => {
             const pickExpr = effectivePickStatusExpr(includePickStatus, 'i');
             const where = includeCurated
@@ -2520,7 +2522,8 @@ export async function getAllScoredImagesForBackup(
             i.image_hash,
             i.stack_id,
             ${castDate(CAPTURE_TS_EI)}::text as capture_date,
-            CASE WHEN (${pickExpr}) = 1 THEN 1 ELSE 0 END AS is_pick
+            CASE WHEN (${pickExpr}) = 1 THEN 1 ELSE 0 END AS is_pick,
+            CASE WHEN (${pickExpr}) = -1 THEN 1 ELSE 0 END AS is_rejected
         FROM images i
         LEFT JOIN file_paths fp ON i.id = fp.image_id AND fp.path_type = 'WIN'
             AND POSITION('/thumbnails/' IN fp.path) = 0
@@ -2536,6 +2539,7 @@ export async function getAllScoredImagesForBackup(
     return rows.map((r) => ({
         ...r,
         is_pick: Boolean(r.is_pick),
+        is_rejected: Boolean(r.is_rejected),
     }));
 }
 
