@@ -310,8 +310,15 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         manifest: BackupManifest,
         drive: FleetDrive,
         backupConfig: BackupConfig,
+        request: number,
     ): Promise<BackupPreviewInfo> {
-        const scan = await scanFleetDestination(targetPath, manifest);
+        const scan = await scanFleetDestination(targetPath, manifest, {
+            onProgress: (current, detail) => {
+                // A preview that was replaced, or that overlaps a run, must not report over the newer work.
+                if (request !== previewRequests || getIsBackupRunning()) return;
+                getMainWindow()?.webContents.send('backup:progress', { phase: 'scanning', current, total: 0, detail } satisfies BackupProgress);
+            },
+        });
         const { plan, placed } = await computeFleetPlan(targetPath, drive, backupConfig, scan);
         const fleetPlan = { ...summarizeFleetPlan(plan), listPath: await writePlanList(targetPath, drive, plan) };
         return {
@@ -337,12 +344,15 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         };
     }
 
+    let previewRequests = 0;
+
     async function computeBackupPreview(targetPath: string): Promise<BackupPreviewInfo> {
+        const request = ++previewRequests;
         const appConfig = loadAppConfig(resolveConfigPath(getConfigPath(electronDirname)));
         const backupConfig = loadBackupConfig(appConfig.backup as Record<string, unknown> | undefined);
         const { manifest } = await loadBackupManifest(targetPath);
         const drive = parseFleetDrive(manifest, backupConfig.distributionEnabled);
-        if (usesFleetPlan(drive)) return computeFleetPreview(targetPath, manifest, drive, backupConfig);
+        if (usesFleetPlan(drive)) return computeFleetPreview(targetPath, manifest, drive, backupConfig, request);
         const fleet = resolveFleet(manifest, backupConfig.distributionEnabled);
         const { freeBytes, capacityBytes } = await resolveBackupVolumeStats(targetPath);
 
@@ -644,7 +654,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             return preview;
         } catch (e) {
             console.error('[Main] Backup preview failed:', e);
-            return null;
+            throw e;
         }
     }));
 

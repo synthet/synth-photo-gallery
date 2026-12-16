@@ -3,7 +3,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-const { tmp, library, statfs } = vi.hoisted(() => ({
+const { tmp, library, statfs, sent } = vi.hoisted(() => ({
+    sent: [] as unknown[][],
     tmp: { root: '' },
     library: { images: [] as Record<string, unknown>[] },
     statfs: { free: 0, capacity: 1_000_000 },
@@ -27,7 +28,7 @@ const handlers = new Map<string, Handler>();
 registerBackupHandlers({
     ipcMain: { handle: (channel: string, fn: Handler) => handlers.set(channel, fn) },
     syncGuards: { isSyncRunInProgress: () => false, activeSyncPreviewCount: () => 0 },
-    getMainWindow: () => null,
+    getMainWindow: () => ({ webContents: { send: (...args: unknown[]) => sent.push(args) } }),
     getIsBackupRunning: () => false,
     setIsBackupRunning: () => undefined,
     rebuildApplicationMenu: () => undefined,
@@ -64,6 +65,7 @@ beforeEach(() => {
     fs.mkdirSync(src);
     fs.mkdirSync(dst);
     library.images = [];
+    sent.length = 0;
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(fs.promises, 'statfs').mockImplementation((async () => ({
@@ -94,6 +96,25 @@ describe('fleet backup through the IPC handlers', () => {
         expect(preview.fleetPlan).toMatchObject({ copies: 2, removals: 1, omitted: 0 });
         expect(onDrive()).toEqual(['P3.NEF']);
         expect(fs.readFileSync(path.join(dst, 'manifest.json'), 'utf8')).toBe(before);
+    });
+
+    it('preview reports how far the drive check is', async () => {
+        for (let id = 100; id < 600; id++) putOnDrive(id, 'x');
+        await call('backup:preview', dst);
+        expect(sent).toContainEqual(['backup:progress', expect.objectContaining({ phase: 'scanning', current: 500 })]);
+    });
+
+    it('only the latest preview reports progress', async () => {
+        for (let id = 100; id < 600; id++) putOnDrive(id, 'x');
+        await Promise.all([call('backup:preview', dst), call('backup:preview', dst)]);
+        expect(sent).toHaveLength(1);
+    });
+
+    it('preview reports an error instead of an empty plan', async () => {
+        fs.writeFileSync(path.join(dst, 'manifest.json'), '{');
+        const response = await call('backup:preview', dst);
+        expect(response.ok).toBe(false);
+        expect(response.error).toContain('manifest.json.bak');
     });
 
     it('refuses to remove anything without confirmation', async () => {

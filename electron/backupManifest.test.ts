@@ -55,6 +55,35 @@ describe('scanFleetDestination', () => {
         const old = v2([row], { lastFullScanAt: new Date(NOW - 31 * 86_400_000).toISOString() });
         expect(await scanFleetDestination(root, old, { now: NOW })).toMatchObject({ full: true, residents: [{ size: 3 }] });
     });
+
+    describe('when a listed file cannot be read', () => {
+        const fail = (times: number, code: string) => {
+            const real = fs.promises.stat;
+            let left = times;
+            return vi.spyOn(fs.promises, 'stat').mockImplementation((async (p: fs.PathLike) => {
+                if (String(p).endsWith('B.NEF') && left-- > 0) throw Object.assign(new Error(code), { code });
+                return real(p);
+            }) as unknown as typeof fs.promises.stat);
+        };
+        beforeEach(() => { put(A, '12345'); put(B, '123'); });
+
+        it('tries again', async () => {
+            fail(1, 'EBUSY');
+            const scan = await scanFleetDestination(root, v2([]), { now: NOW });
+            expect(scan.diskMap.get(B)).toBe(3);
+        });
+
+        it('stops and names the file instead of treating it as missing', async () => {
+            fail(Infinity, 'EIO');
+            await expect(scanFleetDestination(root, v2([]), { now: NOW })).rejects.toThrow(/B\.NEF.*EIO/);
+        });
+
+        it('leaves out a file that was deleted during the scan', async () => {
+            fail(Infinity, 'ENOENT');
+            const scan = await scanFleetDestination(root, v2([]), { now: NOW });
+            expect([...scan.diskMap.keys()]).toEqual([A]);
+        });
+    });
 });
 
 describe('applyScan', () => {
