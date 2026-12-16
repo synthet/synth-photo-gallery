@@ -67,6 +67,7 @@ import type { KeepOneReviewResult } from '../electron/keepOneReview';
 
 export type {
     AppConfig,
+    BackupFleetOptions,
     BackupPreviewInfo,
     BackupProgress,
     BackupResult,
