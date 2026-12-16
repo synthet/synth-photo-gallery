@@ -97,7 +97,7 @@ display-oriented space.
 | Focus map | coarse grid heatmap of sharpness | evidence grid |
 | Noise map | coarse grid heatmap of noise sigma | evidence grid |
 
-Heatmap and band colours come from new tokens in `@synthet/image-scoring-design` (see that repo's
+Heatmap and band colours come from new tokens in `@synthet/synth-photo-design` (see that repo's
 `docs/scoring-evidence-tokens.md`).
 
 ### 5. Compare view + zoom-to-subject

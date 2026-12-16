@@ -350,9 +350,9 @@ export function resolveMediaFilePathWithFallbacks(normalizedPath: string): strin
     }
 
     const tryLegacyRepo = (p: string): string | null => {
-        if (/image-scoring-(?:pipeline|backend)/i.test(p)) {
-            for (const name of ['image-scoring-pipeline', 'image-scoring-backend', 'image-scoring']) {
-                const alt = p.replace(/image-scoring-(?:pipeline|backend)/gi, name);
+        if (/synth-photo-engine|image-scoring-(?:pipeline|backend)/i.test(p)) {
+            for (const name of ['synth-photo-engine', 'image-scoring-pipeline', 'image-scoring-backend', 'image-scoring']) {
+                const alt = p.replace(/synth-photo-engine|image-scoring-(?:pipeline|backend)/gi, name);
                 if (alt !== p && fs.existsSync(alt)) {
                     return alt;
                 }

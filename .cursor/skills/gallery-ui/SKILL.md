@@ -32,7 +32,7 @@ description: >-
 
 | Need | Source |
 |------|--------|
-| Shared colors | `src/styles/tokens.css` → `@synthet/image-scoring-design/tokens.css` |
+| Shared colors | `src/styles/tokens.css` → `@synthet/synth-photo-design/tokens.css` |
 | Layout/spacing only | `src/styles/tokens.local.css` |
 | Stage names | `src/constants/pipelineLabels.ts` |
 | Embedding icon | `EmbeddingSpaceIcon`, `EMBEDDING_SPACE_LABELS` from package |

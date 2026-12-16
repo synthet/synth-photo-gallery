@@ -30,6 +30,8 @@ export function resolveBaseUrl(config: AppConfig, options?: ResolveOptions): str
   try {
     const projectsDir = pathMod.resolve(projectRoot, '..');
     const locks = [
+      pathMod.join(projectsDir, 'synth-photo-engine', 'webui.lock'),
+      pathMod.join(projectsDir, 'synth-photo-engine', 'webui-debug.lock'),
       pathMod.join(projectsDir, 'image-scoring-pipeline', 'webui.lock'),
       pathMod.join(projectsDir, 'image-scoring-pipeline', 'webui-debug.lock'),
       // Legacy sibling repo names retained for backwards compatibility.

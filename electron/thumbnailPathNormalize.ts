@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 
 /**
@@ -22,7 +23,7 @@ export function collapseMalformedThumbnailSegments(input: string): string {
  */
 export function stripThumbnailRepoRelativePrefix(restForwardSlashes: string): string {
     return restForwardSlashes.replace(
-        /^(?:\.\.\/)+(?:image-scoring-pipeline|image-scoring-backend|image-scoring)\/thumbnails\//i,
+        /^(?:\.\.\/)+(?:synth-photo-engine|image-scoring-pipeline|image-scoring-backend|image-scoring)\/thumbnails\//i,
         '',
     );
 }
@@ -49,10 +50,19 @@ export function extractThumbnailTail(input: string): string | null {
 }
 
 /**
+ * Default thumbnails folder next to the gallery repo: the backend checkout under its current
+ * name (synth-photo-engine) when that folder exists, else its former name (image-scoring-pipeline).
+ */
+export function defaultThumbnailBase(projectRoot: string): string {
+    const current = path.resolve(projectRoot, '../synth-photo-engine/thumbnails');
+    return fs.existsSync(current) ? current : path.resolve(projectRoot, '../image-scoring-pipeline/thumbnails');
+}
+
+/**
  * Resolve a DB thumbnail string to an absolute filesystem path.
  * Relative / repo-relative values are joined to `thumbnailBaseDir` or, by default,
- * `../image-scoring-pipeline/thumbnails` next to the gallery repo (no exists check — missing
- * sibling would otherwise leak `../..` paths into `media://`, which Chromium mis-parses).
+ * the backend's thumbnails folder next to the gallery repo (see defaultThumbnailBase; it never
+ * returns a relative path — that would leak `../..` paths into `media://`, which Chromium mis-parses).
  */
 export function absolutizeThumbnailPath(
     p: string,
@@ -79,7 +89,7 @@ export function absolutizeThumbnailPath(
         const raw = thumbnailBaseDir.trim();
         base = path.isAbsolute(raw) ? path.normalize(raw) : path.resolve(projectRoot, raw);
     } else {
-        base = path.resolve(projectRoot, '../image-scoring-pipeline/thumbnails');
+        base = defaultThumbnailBase(projectRoot);
     }
 
     let rest = stripThumbnailRepoRelativePrefix(flat.replace(/^\/+/, ''));

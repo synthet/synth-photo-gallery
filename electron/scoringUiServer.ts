@@ -12,6 +12,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
 
 export function resolveBackendUiStaticDir(electronDistDir: string): string | null {
     const candidates = [
+        path.join(electronDistDir, '..', 'synth-photo-engine', 'static', 'app'),
         path.join(electronDistDir, '..', 'image-scoring-pipeline', 'static', 'app'),
         path.join(electronDistDir, '..', 'image-scoring-backend', 'static', 'app'),
         path.join(electronDistDir, '..', 'image-scoring', 'static', 'app'),

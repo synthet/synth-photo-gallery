@@ -1,6 +1,6 @@
 import path from 'path';
 import { crossOsFilePathCandidates } from '../electron/pathWinWsl';
-import { absolutizeThumbnailPath, extractThumbnailTail } from '../electron/thumbnailPathNormalize';
+import { absolutizeThumbnailPath, defaultThumbnailBase, extractThumbnailTail } from '../electron/thumbnailPathNormalize';
 import { applyThumbnailPathRemaps, type PathsConfigSlice } from '../electron/pathsRemap';
 
 function pushUnique(seen: Set<string>, out: string[], candidate: string): void {
@@ -78,7 +78,7 @@ export function buildMediaPathCandidates(
     push(absolutized);
 
     const configuredBase = resolveThumbnailBase(projectRoot, pathsCfg);
-    const defaultBase = path.resolve(projectRoot, '../image-scoring-pipeline/thumbnails');
+    const defaultBase = defaultThumbnailBase(projectRoot);
     const dockerBackendBase = '/backend/thumbnails';
 
     for (const source of [rawDecodedPath, remapped]) {

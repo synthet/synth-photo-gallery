@@ -20,8 +20,8 @@ export interface MediaAccessDeps {
     realPath: (p: string) => Promise<string>;
 }
 
-/** Older names of the backend checkout; thumbnails can still live there (see resolveMediaFilePathWithFallbacks). */
-const BACKEND_REPO_NAMES = ['image-scoring-pipeline', 'image-scoring-backend', 'image-scoring'];
+/** Current and older names of the backend checkout; thumbnails can still live there (see resolveMediaFilePathWithFallbacks). */
+const BACKEND_REPO_NAMES = ['synth-photo-engine', 'image-scoring-pipeline', 'image-scoring-backend', 'image-scoring'];
 
 export function thumbnailRoots(projectRoot: string, thumbnailBaseDir: string | undefined): string[] {
     const roots = BACKEND_REPO_NAMES.map((name) => path.resolve(projectRoot, '..', name, 'thumbnails'));

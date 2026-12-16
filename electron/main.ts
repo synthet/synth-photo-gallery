@@ -24,6 +24,7 @@ import { registerBackupHandlers } from './ipc/registerBackupHandlers';
 import { registerSyncHandlers } from './ipc/registerSyncHandlers';
 import { registerImportHandlers } from './ipc/registerImportHandlers';
 import { registerExportHandlers } from './ipc/registerExportHandlers';
+import { isSafeLocalPath } from './ipc/safeLocalPath';
 import { isServableMediaPath } from './fsMetadataHelpers';
 import { registerNefFsHandlers } from './ipc/registerNefFsHandlers';
 import { registerStudyHandlers } from './ipc/registerStudyHandlers';
@@ -92,6 +93,7 @@ function showSaveDialog(options: Electron.SaveDialogOptions) {
 
 function resolveBackendWebuiWindowIcon(): string | undefined {
     const candidates = [
+        path.join(__dirname, '..', 'synth-photo-engine', 'static', 'favicon.ico'),
         path.join(__dirname, '..', 'image-scoring-pipeline', 'static', 'favicon.ico'),
         path.join(__dirname, '..', 'image-scoring-backend', 'static', 'favicon.ico'),
         path.join(__dirname, '..', 'image-scoring', 'static', 'favicon.ico'),
@@ -254,6 +256,8 @@ async function findActiveWebuiPort(): Promise<number | null> {
         const projectRoot = path.resolve(__dirname, '..');
         const projectsDir = path.resolve(projectRoot, '..');
         const lockFiles = [
+            path.join(projectsDir, 'synth-photo-engine', 'webui.lock'),
+            path.join(projectsDir, 'synth-photo-engine', 'webui-debug.lock'),
             path.join(projectsDir, 'image-scoring-pipeline', 'webui.lock'),
             path.join(projectsDir, 'image-scoring-pipeline', 'webui-debug.lock'),
             path.join(projectsDir, 'image-scoring-backend', 'webui.lock'),
@@ -521,9 +525,13 @@ async function startFullApplication(): Promise<void> {
 
     ipcMain.handle(
         'export:exif',
-        wrapIpcHandler(async (_, filePath?: unknown) =>
-            exportExifForCurrentImage(typeof filePath === 'string' && filePath.trim() ? filePath : undefined),
-        ),
+        wrapIpcHandler(async (_, filePath?: unknown) => {
+            if (typeof filePath !== 'string' || !filePath.trim()) return exportExifForCurrentImage(undefined);
+            if (!isSafeLocalPath(filePath)) {
+                throw new Error('filePath must be an absolute local path without ".." segments');
+            }
+            return exportExifForCurrentImage(filePath);
+        }),
     );
 
 

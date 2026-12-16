@@ -1,6 +1,7 @@
 import type { IpcMain } from 'electron';
 import type { ExportImageContext } from '../types';
 import { revealInExplorer } from '../revealInExplorer';
+import { isSafeLocalPath } from './safeLocalPath';
 import { wrapIpcHandler } from './wrapIpcHandler';
 
 export type AppHandlersDeps = {
@@ -64,7 +65,10 @@ export function registerAppHandlers(deps: AppHandlersDeps): void {
         return true;
     });
 
-    ipcMain.handle('app:set-selection-path', async (_, filePath: string | null) => {
+    ipcMain.handle('app:set-selection-path', async (_, filePath: unknown) => {
+        if (filePath !== null && !isSafeLocalPath(filePath)) {
+            throw new Error('filePath must be an absolute local path without ".." segments, or null');
+        }
         deps.setSelectionPath(filePath);
         rebuildApplicationMenu();
         return true;
@@ -73,8 +77,8 @@ export function registerAppHandlers(deps: AppHandlersDeps): void {
     ipcMain.handle(
         'app:reveal-in-explorer',
         wrapIpcHandler(async (_, filePath: unknown) => {
-            if (typeof filePath !== 'string' || !filePath.trim()) {
-                throw new Error('filePath must be a non-empty string');
+            if (!isSafeLocalPath(filePath)) {
+                throw new Error('filePath must be an absolute local path without ".." segments');
             }
             revealInExplorer(filePath);
             return true;

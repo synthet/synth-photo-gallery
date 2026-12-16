@@ -67,6 +67,33 @@ describe('resolveBaseUrl', () => {
     expect(result).toBe('http://127.0.0.1:8100');
   });
 
+  it('prefers synth-photo-engine lock files over image-scoring-pipeline lock files', () => {
+    const config: AppConfig = {};
+    mockFs.existsSync.mockImplementation((filePath: string) => {
+      return (
+        filePath.endsWith(path.join('synth-photo-engine', 'webui.lock')) ||
+        filePath.endsWith(path.join('image-scoring-pipeline', 'webui.lock'))
+      );
+    });
+    mockFs.readFileSync.mockImplementation((filePath: string) => {
+      if (filePath.endsWith(path.join('synth-photo-engine', 'webui.lock'))) {
+        return JSON.stringify({ port: 8400 });
+      }
+      if (filePath.endsWith(path.join('image-scoring-pipeline', 'webui.lock'))) {
+        return JSON.stringify({ port: 8100 });
+      }
+      return JSON.stringify({});
+    });
+
+    const projectRoot = path.resolve(__dirname, '..');
+    const result = resolveBaseUrl(config, {
+      projectRoot,
+      fs: mockFs,
+    });
+
+    expect(result).toBe('http://127.0.0.1:8400');
+  });
+
   it('uses legacy image-scoring lock files when image-scoring-pipeline lock files are absent', () => {
     const config: AppConfig = {};
     mockFs.existsSync.mockImplementation((filePath: string) => {
