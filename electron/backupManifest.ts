@@ -17,6 +17,7 @@ export const MANIFEST_VERSION = 2;
 export const FULL_SCAN_DAYS = 30;
 
 const YIELD_EVERY = 500;
+const RETRY_DELAY_MS = 200;
 
 export type FleetScanResult = DestinationScanResult & {
     residents: FleetResident[];
@@ -43,6 +44,25 @@ function needsFullScan(manifest: BackupManifest, now: number): boolean {
     if (manifest.version !== MANIFEST_VERSION) return true;
     const last = Date.parse(manifest.lastFullScanAt ?? '');
     return !(now - last < FULL_SCAN_DAYS * 86_400_000);
+}
+
+/**
+ * Size and time of a listed file, or null when it has been deleted. A file that stays unreadable stops
+ * the scan: treating it as missing would drop it from the manifest and plan to copy it again.
+ */
+async function measure(file: string): Promise<fs.Stats | null> {
+    try {
+        return await fs.promises.stat(file);
+    } catch {
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    }
+    try {
+        return await fs.promises.stat(file);
+    } catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') return null;
+        throw new Error(`Could not read ${file} (${code ?? String(e)}). Check the drive, then try again.`);
+    }
 }
 
 export async function scanFleetDestination(
@@ -73,7 +93,7 @@ export async function scanFleetDestination(
         for (const file of images) {
             const relPath = path.relative(targetPath, file);
             const row = rows.get(relKey(relPath));
-            const size = row ? row.size : (await fs.promises.stat(file).catch(() => null))?.size;
+            const size = row ? row.size : (await measure(file))?.size;
             if (size === undefined) continue;
             const resident: FleetResident = { relPath, size, xmpSize: 0, xmpMtime: null };
             const sidecar = xmpSidecarPath(file);
@@ -82,7 +102,7 @@ export async function scanFleetDestination(
                     resident.xmpSize = row.xmpSize;
                     resident.xmpMtime = row.xmpMtime;
                 } else {
-                    const st = await fs.promises.stat(sidecar).catch(() => null);
+                    const st = await measure(sidecar);
                     resident.xmpSize = st?.size ?? 0;
                     resident.xmpMtime = st ? Math.floor(st.mtimeMs) : null;
                 }

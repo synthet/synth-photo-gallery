@@ -4,6 +4,13 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ## [Unreleased]
 
+### Changed
+- **Start Backup says why it is off**: While the button is disabled, the Backup window shows the reason and how many photos it has found on the drive. After you save new drive settings, the old plan is no longer shown.
+
+### Fixed
+- **Failed drive checks were hidden**: If the check before a backup fails, the window now shows the error and the backup can't be started.
+- **Unreadable files treated as missing**: On a numbered drive, the check now tries again when it can't read a file, then stops and names it. Before, the photo was left out of the plan and could be copied again.
+
 ## [7.34.0] — 2026-12-15
 
 ### Added

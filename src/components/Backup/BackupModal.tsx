@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { bridge } from '../../bridge';
 import type {
     BackupFleetOptions,
@@ -38,6 +38,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [targetInfo, setTargetInfo] = useState<BackupTargetInfo | null>(null);
     const [preview, setPreview] = useState<BackupPreviewInfo | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewDetail, setPreviewDetail] = useState('');
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const [verifyReport, setVerifyReport] = useState<BackupVerifyReport | null>(null);
     const [verifyLoading, setVerifyLoading] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -51,6 +53,24 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [fleetError, setFleetError] = useState<string | null>(null);
     const runRef = useRef(false);
 
+    const loadPreview = useCallback((target: string) => {
+        setPreview(null);
+        setPreviewError(null);
+        setPreviewDetail('');
+        setPreviewLoading(true);
+        return bridge.backupPreview(target)
+            .then(info => setPreview(info))
+            .catch(err => setPreviewError(err instanceof Error ? err.message : String(err)))
+            .finally(() => setPreviewLoading(false));
+    }, []);
+
+    useEffect(() => {
+        if (!previewLoading) return;
+        return bridge.onBackupProgress((data) => {
+            if (data.phase === 'scanning') setPreviewDetail(data.detail ?? '');
+        });
+    }, [previewLoading]);
+
     useEffect(() => {
         if (isOpen && targetPath) {
             bridge.backupCheckTarget(targetPath)
@@ -63,13 +83,9 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                 })
                 .catch(err => console.error('Failed to check backup target:', err));
 
-            queueMicrotask(() => setPreviewLoading(true));
-            bridge.backupPreview(targetPath)
-                .then(info => setPreview(info))
-                .catch(err => console.error('Failed to load backup preview:', err))
-                .finally(() => setPreviewLoading(false));
+            queueMicrotask(() => void loadPreview(targetPath));
         }
-    }, [isOpen, targetPath]);
+    }, [isOpen, targetPath, loadPreview]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -184,14 +200,19 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                 setDriveOrdinalInput(info?.driveOrdinal ?? 1);
                 setFleetSizeInput(info?.fleetSize ?? 1);
                 setFleetOptions(info?.fleetOptions ?? {});
-                setPreviewLoading(true);
-                return bridge.backupPreview(targetPath)
-                    .then(p => setPreview(p))
-                    .finally(() => setPreviewLoading(false));
+                return loadPreview(targetPath);
             })
             .catch(err => setFleetError(err instanceof Error ? err.message : String(err)))
             .finally(() => setFleetSaving(false));
     };
+
+    const startBlockedReason = previewLoading
+        ? `Start turns on when the check finishes. ${previewDetail || 'Checking the library and the drive…'}`
+        : fleetSaving
+            ? 'Saving the drive settings…'
+            : !preview
+                ? 'Start is off because there is no plan for this drive. Close this window and open Backup again to retry.'
+                : null;
 
     const truncatedPath = targetPath.length > 60 ? targetPath.slice(0, 57) + '...' : targetPath;
     const phaseLabel = PHASE_LABELS[progress.phase] || progress.phase;
@@ -372,6 +393,15 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                     {previewLoading && !isRunning && !isComplete && (
                         <div style={{ marginBottom: 16, fontSize: '0.85em', color: '#888' }}>
                             Analyzing selection and destination…
+                        </div>
+                    )}
+
+                    {previewError && !isRunning && !isComplete && (
+                        <div role="alert" style={{
+                            color: '#ff6b6b', padding: '12px 16px', background: 'rgba(255,107,107,0.1)',
+                            borderRadius: 8, border: '1px solid rgba(255,107,107,0.3)', marginBottom: 16, fontSize: '0.9em',
+                        }}>
+                            The drive check failed: {previewError}
                         </div>
                     )}
 
@@ -758,8 +788,13 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
 
                 <div style={{
                     padding: '16px 24px', borderTop: '1px solid #333', background: '#252526',
-                    display: 'flex', justifyContent: 'flex-end', gap: '12px'
+                    display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px'
                 }}>
+                    {!isRunning && !isComplete && !error && !showDeleteConfirm && startBlockedReason && (
+                        <span id="backup-start-blocked" style={{ flex: 1, fontSize: '0.85em', color: '#aaa' }}>
+                            {startBlockedReason}
+                        </span>
+                    )}
                     {!isRunning && !isComplete && !error && !showDeleteConfirm && (
                         <button
                             onClick={onClose}
@@ -811,14 +846,15 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                     {!isRunning && !isComplete && !error && !showDeleteConfirm && (
                         <button
                             onClick={startBackup}
-                            disabled={previewLoading}
+                            disabled={startBlockedReason !== null}
+                            aria-describedby={startBlockedReason ? 'backup-start-blocked' : undefined}
                             style={{
-                                padding: '10px 24px', background: previewLoading ? '#555' : '#0078d4', border: 'none',
-                                color: '#fff', borderRadius: 6, cursor: previewLoading ? 'wait' : 'pointer', fontWeight: 600,
+                                padding: '10px 24px', background: startBlockedReason ? '#555' : '#0078d4', border: 'none',
+                                color: '#fff', borderRadius: 6, cursor: startBlockedReason ? (previewLoading ? 'wait' : 'not-allowed') : 'pointer', fontWeight: 600,
                                 transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,120,212,0.3)'
                             }}
-                            onMouseEnter={(e) => !previewLoading && (e.currentTarget.style.background = '#1084e4')}
-                            onMouseLeave={(e) => !previewLoading && (e.currentTarget.style.background = '#0078d4')}
+                            onMouseEnter={(e) => !startBlockedReason && (e.currentTarget.style.background = '#1084e4')}
+                            onMouseLeave={(e) => !startBlockedReason && (e.currentTarget.style.background = '#0078d4')}
                         >
                             Start Backup
                         </button>

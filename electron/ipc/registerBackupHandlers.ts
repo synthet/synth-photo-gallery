@@ -311,7 +311,10 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
         drive: FleetDrive,
         backupConfig: BackupConfig,
     ): Promise<BackupPreviewInfo> {
-        const scan = await scanFleetDestination(targetPath, manifest);
+        const scan = await scanFleetDestination(targetPath, manifest, {
+            onProgress: (current, detail) =>
+                getMainWindow()?.webContents.send('backup:progress', { phase: 'scanning', current, total: 0, detail } satisfies BackupProgress),
+        });
         const { plan, placed } = await computeFleetPlan(targetPath, drive, backupConfig, scan);
         const fleetPlan = { ...summarizeFleetPlan(plan), listPath: await writePlanList(targetPath, drive, plan) };
         return {
@@ -644,7 +647,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
             return preview;
         } catch (e) {
             console.error('[Main] Backup preview failed:', e);
-            return null;
+            throw e;
         }
     }));
 

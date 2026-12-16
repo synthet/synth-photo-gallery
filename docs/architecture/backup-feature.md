@@ -111,7 +111,7 @@ Audit tool: [`scripts/audit-backup-manifest-diff.mjs`](../../scripts/audit-backu
 
 | Channel | Payload |
 |---------|---------|
-| `backup:preview` | `targetPath` → `BackupPreviewInfo` (pre-flight counts) |
+| `backup:preview` | `targetPath` → `BackupPreviewInfo` (pre-flight counts). A numbered drive reports scan progress on `backup:progress`; a failure is returned as an error |
 | `backup:run` | `{ targetPath, confirmMassDelete? }` |
 | `backup:progress` | `BackupProgress` |
 | `backup:check-target` | manifest summary (incl. declared `driveOrdinal` / `fleetSize`) |
@@ -194,7 +194,8 @@ Preview and run list the names on the drive, take sizes from the manifest, and m
 manifest does not know. Every file is measured when the manifest is version 1, when
 `lastFullScanAt` is over 30 days old, or after a run that did not finish. In between, a photo damaged or
 replaced on the drive under the same name is not noticed, so the run compares a photo's real size with the
-manifest right before removing it.
+manifest right before removing it. A file that is listed but cannot be read is tried twice; then the preview or
+run stops with an error naming it, before anything on the drive changes.
 
 A sidecar is copied again when its size differs or when the library's is more than 2 s newer. Rating and
 label edits often keep the size.
