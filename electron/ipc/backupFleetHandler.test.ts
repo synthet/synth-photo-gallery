@@ -104,6 +104,12 @@ describe('fleet backup through the IPC handlers', () => {
         expect(sent).toContainEqual(['backup:progress', expect.objectContaining({ phase: 'scanning', current: 500 })]);
     });
 
+    it('only the latest preview reports progress', async () => {
+        for (let id = 100; id < 600; id++) putOnDrive(id, 'x');
+        await Promise.all([call('backup:preview', dst), call('backup:preview', dst)]);
+        expect(sent).toHaveLength(1);
+    });
+
     it('preview reports an error instead of an empty plan', async () => {
         fs.writeFileSync(path.join(dst, 'manifest.json'), '{');
         const response = await call('backup:preview', dst);

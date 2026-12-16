@@ -53,16 +53,29 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [fleetError, setFleetError] = useState<string | null>(null);
     const runRef = useRef(false);
 
-    const loadPreview = useCallback((target: string) => {
+    /** Counts drive checks, so one that was replaced cannot bring back a plan for other settings or another drive. */
+    const previewRequestRef = useRef(0);
+
+    const dropPreview = useCallback(() => {
+        previewRequestRef.current++;
         setPreview(null);
         setPreviewError(null);
         setPreviewDetail('');
+        setPreviewLoading(false);
+    }, []);
+
+    const loadPreview = useCallback((target: string) => {
+        dropPreview();
+        const request = previewRequestRef.current;
+        const ifLatest = (update: () => void) => {
+            if (request === previewRequestRef.current) update();
+        };
         setPreviewLoading(true);
         return bridge.backupPreview(target)
-            .then(info => setPreview(info))
-            .catch(err => setPreviewError(err instanceof Error ? err.message : String(err)))
-            .finally(() => setPreviewLoading(false));
-    }, []);
+            .then(info => ifLatest(() => setPreview(info)))
+            .catch(err => ifLatest(() => setPreviewError(err instanceof Error ? err.message : String(err))))
+            .finally(() => ifLatest(() => setPreviewLoading(false)));
+    }, [dropPreview]);
 
     useEffect(() => {
         if (!previewLoading) return;
@@ -72,6 +85,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     }, [previewLoading]);
 
     useEffect(() => {
+        previewRequestRef.current++;
         if (isOpen && targetPath) {
             bridge.backupCheckTarget(targetPath)
                 .then(info => {
@@ -194,7 +208,10 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
         setFleetSaving(true);
         setFleetError(null);
         bridge.backupSetFleetIdentity(targetPath, driveOrdinalInput, fleetSizeInput, fleetOptions)
-            .then(() => bridge.backupCheckTarget(targetPath))
+            .then(() => {
+                dropPreview();
+                return bridge.backupCheckTarget(targetPath);
+            })
             .then(info => {
                 setTargetInfo(info);
                 setDriveOrdinalInput(info?.driveOrdinal ?? 1);
