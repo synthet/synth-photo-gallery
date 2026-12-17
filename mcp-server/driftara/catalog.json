@@ -4079,6 +4079,27 @@
           },
           "fleetSize": {
             "type": "number"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "mirrorOnly": {
+                "type": "boolean"
+              },
+              "archiveRejected": {
+                "type": "boolean"
+              },
+              "capacityLimitBytes": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            }
           }
         },
         "required": [
@@ -4102,6 +4123,9 @@
           },
           {
             "name": "fleetSize"
+          },
+          {
+            "name": "options"
           }
         ],
         "wrapped": true,

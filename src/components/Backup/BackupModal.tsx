@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { bridge } from '../../bridge';
 import type {
+    BackupFleetOptions,
     BackupPreviewInfo,
     BackupProgress,
     BackupResult,
@@ -37,6 +38,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [targetInfo, setTargetInfo] = useState<BackupTargetInfo | null>(null);
     const [preview, setPreview] = useState<BackupPreviewInfo | null>(null);
     const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewDetail, setPreviewDetail] = useState('');
+    const [previewError, setPreviewError] = useState<string | null>(null);
     const [verifyReport, setVerifyReport] = useState<BackupVerifyReport | null>(null);
     const [verifyLoading, setVerifyLoading] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -45,28 +48,63 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [error, setError] = useState<string | null>(null);
     const [driveOrdinalInput, setDriveOrdinalInput] = useState(1);
     const [fleetSizeInput, setFleetSizeInput] = useState(1);
-    const [fleetSaving, setFleetSaving] = useState(false);
+    const [fleetOptions, setFleetOptions] = useState<BackupFleetOptions>({});
+    /** Drives whose settings are being stored. The window can move to another drive meanwhile. */
+    const [savingTargets, setSavingTargets] = useState<readonly string[]>([]);
+    const fleetSaving = savingTargets.includes(targetPath);
     const [fleetError, setFleetError] = useState<string | null>(null);
     const runRef = useRef(false);
 
+    /** Counts drive checks, so one that was replaced cannot bring back a plan for other settings or another drive. */
+    const previewRequestRef = useRef(0);
+    /** The drive the window shows now, or null while it is closed. */
+    const openTargetRef = useRef<string | null>(null);
+
+    const dropPreview = useCallback(() => {
+        previewRequestRef.current++;
+        setPreview(null);
+        setPreviewError(null);
+        setPreviewDetail('');
+        setPreviewLoading(false);
+    }, []);
+
+    const loadPreview = useCallback((target: string) => {
+        dropPreview();
+        const request = previewRequestRef.current;
+        const ifLatest = (update: () => void) => {
+            if (request === previewRequestRef.current) update();
+        };
+        setPreviewLoading(true);
+        return bridge.backupPreview(target)
+            .then(info => ifLatest(() => setPreview(info)))
+            .catch(err => ifLatest(() => setPreviewError(err instanceof Error ? err.message : String(err))))
+            .finally(() => ifLatest(() => setPreviewLoading(false)));
+    }, [dropPreview]);
+
     useEffect(() => {
+        if (!previewLoading) return;
+        return bridge.onBackupProgress((data) => {
+            if (data.phase === 'scanning') setPreviewDetail(data.detail ?? '');
+        });
+    }, [previewLoading]);
+
+    useEffect(() => {
+        previewRequestRef.current++;
+        openTargetRef.current = isOpen ? targetPath : null;
         if (isOpen && targetPath) {
             bridge.backupCheckTarget(targetPath)
                 .then(info => {
                     setTargetInfo(info);
                     setDriveOrdinalInput(info?.driveOrdinal ?? 1);
                     setFleetSizeInput(info?.fleetSize ?? 1);
+                    setFleetOptions(info?.fleetOptions ?? {});
                     setFleetError(null);
                 })
                 .catch(err => console.error('Failed to check backup target:', err));
 
-            queueMicrotask(() => setPreviewLoading(true));
-            bridge.backupPreview(targetPath)
-                .then(info => setPreview(info))
-                .catch(err => console.error('Failed to load backup preview:', err))
-                .finally(() => setPreviewLoading(false));
+            queueMicrotask(() => void loadPreview(targetPath));
         }
-    }, [isOpen, targetPath]);
+    }, [isOpen, targetPath, loadPreview]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -157,7 +195,10 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     if (!isOpen) return null;
 
     const fleetDirty = driveOrdinalInput !== (targetInfo?.driveOrdinal ?? 1)
-        || fleetSizeInput !== (targetInfo?.fleetSize ?? 1);
+        || fleetSizeInput !== (targetInfo?.fleetSize ?? 1)
+        || (fleetOptions.mirrorOnly ?? false) !== (targetInfo?.fleetOptions?.mirrorOnly ?? false)
+        || (fleetOptions.archiveRejected ?? false) !== (targetInfo?.fleetOptions?.archiveRejected ?? false)
+        || (fleetOptions.capacityLimitBytes ?? 0) !== (targetInfo?.fleetOptions?.capacityLimitBytes ?? 0);
 
     const fleetInputStyle: React.CSSProperties = {
         width: 56, padding: '4px 6px', background: '#1e1e1e', color: '#ddd',
@@ -166,25 +207,40 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
 
     /**
      * Persist the fleet position into the destination's own manifest, then reload the
-     * preview — the tier split depends entirely on this value.
+     * preview — the tier split depends entirely on this value. If the window shows another
+     * drive by then, that drive's plan and settings stay as they are.
      */
-    const saveFleetIdentity = () => {
-        setFleetSaving(true);
+    const saveFleetIdentity = async () => {
+        const target = targetPath;
+        const isShown = () => openTargetRef.current === target;
+        setSavingTargets((saving) => [...saving, target]);
         setFleetError(null);
-        bridge.backupSetFleetIdentity(targetPath, driveOrdinalInput, fleetSizeInput)
-            .then(() => bridge.backupCheckTarget(targetPath))
-            .then(info => {
-                setTargetInfo(info);
-                setDriveOrdinalInput(info?.driveOrdinal ?? 1);
-                setFleetSizeInput(info?.fleetSize ?? 1);
-                setPreviewLoading(true);
-                return bridge.backupPreview(targetPath)
-                    .then(p => setPreview(p))
-                    .finally(() => setPreviewLoading(false));
-            })
-            .catch(err => setFleetError(err instanceof Error ? err.message : String(err)))
-            .finally(() => setFleetSaving(false));
+        try {
+            await bridge.backupSetFleetIdentity(target, driveOrdinalInput, fleetSizeInput, fleetOptions);
+            if (!isShown()) return;
+            dropPreview();
+            const info = await bridge.backupCheckTarget(target);
+            if (!isShown()) return;
+            setTargetInfo(info);
+            setDriveOrdinalInput(info?.driveOrdinal ?? 1);
+            setFleetSizeInput(info?.fleetSize ?? 1);
+            setFleetOptions(info?.fleetOptions ?? {});
+            void loadPreview(target);
+        } catch (err) {
+            if (isShown()) setFleetError(err instanceof Error ? err.message : String(err));
+            else console.error('Failed to save drive settings:', err);
+        } finally {
+            setSavingTargets((saving) => saving.filter((path) => path !== target));
+        }
     };
+
+    const startBlockedReason = previewLoading
+        ? `Start turns on when the check finishes. ${previewDetail || 'Checking the library and the drive…'}`
+        : fleetSaving
+            ? 'Saving the drive settings…'
+            : !preview
+                ? 'Start is off because there is no plan for this drive. Close this window and open Backup again to retry.'
+                : null;
 
     const truncatedPath = targetPath.length > 60 ? targetPath.slice(0, 57) + '...' : targetPath;
     const phaseLabel = PHASE_LABELS[progress.phase] || progress.phase;
@@ -249,7 +305,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                         <div style={{ marginBottom: 24, padding: '16px', background: '#252526', borderRadius: 8, border: '1px solid #333' }}>
                             <div style={{ fontSize: '0.85em', color: '#aaa', lineHeight: 1.6 }}>
                                 Backup selects scored images by quality and available disk space.
-                                By default, existing files on the destination are kept (additive mode).
+                                Existing files on the destination are kept, except that a numbered drive may
+                                remove less important photos to make room, after you confirm.
                                 XMP sidecars are copied alongside images.
                             </div>
                         </div>
@@ -263,9 +320,9 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                             <div style={{ fontWeight: 600, marginBottom: 4, color: '#ddd' }}>Backup fleet</div>
                             <div style={{ fontSize: '0.9em', color: '#888', marginBottom: 10 }}>
                                 When several drives share a library that fits on none of them, give each
-                                drive its own number. Every drive still keeps your picks and each burst&rsquo;s
-                                best frame; the remaining frames are split between drives, so the set stores
-                                far more photos overall. Leave the fleet size at 1 for a standalone drive.
+                                drive its own number. Every drive keeps the best photos of each burst; the
+                                remaining ones are split between drives. Leave the fleet size at 1 for a
+                                standalone drive.
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                                 <span>Drive</span>
@@ -297,7 +354,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     style={fleetInputStyle}
                                 />
                                 <button
-                                    onClick={saveFleetIdentity}
+                                    onClick={() => void saveFleetIdentity()}
                                     disabled={fleetSaving || !fleetDirty}
                                     title={fleetDirty
                                         ? 'Write this position into the drive’s manifest'
@@ -310,6 +367,38 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     }}
                                 >{fleetSaving ? 'Saving…' : 'Save'}</button>
                             </div>
+                            <div style={{ marginTop: 10 }}>
+                                <label style={{ display: 'block' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={fleetOptions.mirrorOnly ?? false}
+                                        onChange={(e) => setFleetOptions((o) => ({ ...o, mirrorOnly: e.target.checked }))}
+                                        disabled={fleetSaving}
+                                    />{' '}Only the best photos of each burst
+                                </label>
+                                <label style={{ display: 'block' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={fleetOptions.archiveRejected ?? false}
+                                        onChange={(e) => setFleetOptions((o) => ({ ...o, archiveRejected: e.target.checked }))}
+                                        disabled={fleetSaving}
+                                    />{' '}Also keep rejected photos here
+                                </label>
+                                <label>
+                                    Use at most{' '}
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        value={Math.round((fleetOptions.capacityLimitBytes ?? 0) / 1024 ** 3)}
+                                        onChange={(e) => setFleetOptions((o) => ({
+                                            ...o,
+                                            capacityLimitBytes: Math.max(0, Math.floor(Number(e.target.value) || 0)) * 1024 ** 3,
+                                        }))}
+                                        disabled={fleetSaving}
+                                        style={{ ...fleetInputStyle, width: 72 }}
+                                    />{' '}GiB for photos (0 = no limit)
+                                </label>
+                            </div>
                             {/* A disabled Save reads as broken unless we say what is already stored. */}
                             <div style={{ marginTop: 8, fontSize: '0.9em' }}>
                                 {fleetError ? (
@@ -320,6 +409,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     <span style={{ color: '#9ccc65' }}>
                                         Saved — this drive is {targetInfo!.driveOrdinal} of {targetInfo!.fleetSize}.
                                     </span>
+                                ) : targetInfo?.fleetOptions?.mirrorOnly ? (
+                                    <span style={{ color: '#9ccc65' }}>Saved — this drive keeps only the best photos.</span>
                                 ) : (
                                     <span style={{ color: '#888' }}>Saved — standalone drive (no distribution).</span>
                                 )}
@@ -330,6 +421,15 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                     {previewLoading && !isRunning && !isComplete && (
                         <div style={{ marginBottom: 16, fontSize: '0.85em', color: '#888' }}>
                             Analyzing selection and destination…
+                        </div>
+                    )}
+
+                    {previewError && !isRunning && !isComplete && (
+                        <div role="alert" style={{
+                            color: '#ff6b6b', padding: '12px 16px', background: 'rgba(255,107,107,0.1)',
+                            borderRadius: 8, border: '1px solid rgba(255,107,107,0.3)', marginBottom: 16, fontSize: '0.9em',
+                        }}>
+                            The drive check failed: {previewError}
                         </div>
                     )}
 
@@ -368,7 +468,33 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     )}
                                 </div>
                             )}
-                            {(preview.wouldRotateOut ?? 0) > 0 && (
+                            {preview.fleetPlan && (
+                                <div>
+                                    Copy: <strong>{preview.fleetPlan.copies.toLocaleString()}</strong> ({formatBytes(preview.fleetPlan.copyBytes)})
+                                    {' · '}Remove: <strong>{preview.fleetPlan.removals.toLocaleString()}</strong> ({formatBytes(preview.fleetPlan.removalBytes)})
+                                    {' · '}No room for: <strong>{preview.fleetPlan.omitted.toLocaleString()}</strong>
+                                    <br />
+                                    Left alone: <strong>{preview.fleetPlan.changedKept.toLocaleString()}</strong> that differ from the library,{' '}
+                                    <strong>{preview.fleetPlan.unknownKept.toLocaleString()}</strong> not in the library
+                                    {preview.fleetPlan.listPath && (
+                                        <>
+                                            <br />
+                                            <button
+                                                type="button"
+                                                title="Opens the folder with a CSV of every photo to add, delete or skip, and why"
+                                                onClick={() => void bridge.revealInExplorer(preview.fleetPlan!.listPath!)}
+                                                style={{
+                                                    marginTop: 6, padding: '4px 10px', background: 'transparent', borderRadius: 4,
+                                                    border: '1px solid currentColor', color: 'inherit', cursor: 'pointer', fontSize: '0.85em',
+                                                }}
+                                            >
+                                                Show the full list
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                            {!preview.fleetPlan && (preview.wouldRotateOut ?? 0) > 0 && (
                                 <div style={{ color: '#ffb74d' }}>
                                     Would rotate out: <strong>{preview.wouldRotateOut!.toLocaleString()}</strong>
                                 </div>
@@ -421,7 +547,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     <> {preview.wouldDeleteDroppedForSpace.toLocaleString()} are existing copies dropped for insufficient disk space.</>
                                 )}
                                 {(preview.wouldRotateOut ?? 0) > 0 && (
-                                    <> {preview.wouldRotateOut!.toLocaleString()} would be rotated out for higher-scoring admits.</>
+                                    <> {preview.wouldRotateOut!.toLocaleString()} would be removed to make room for more important photos. Their originals stay in the library.</>
                                 )}
                                 {preview.prebuildProtectedCount > 0 && (
                                     <> Prebuild entries ({preview.prebuildProtectedCount.toLocaleString()}) will also be removed if you continue.</>
@@ -445,7 +571,8 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                             Free: <strong>{formatBytes(targetInfo.freeBytes)}</strong> of{' '}
                                             <strong>{formatBytes(targetInfo.capacityBytes)}</strong>
                                             {targetInfo.usableBytes != null && (
-                                                <> (usable ~{formatBytes(targetInfo.usableBytes)})</>
+                                                <> (usable ~{formatBytes(targetInfo.usableBytes)}
+                                                    {targetInfo.freeBufferBytes ? <>, keeping {formatBytes(targetInfo.freeBufferBytes)} free</> : null})</>
                                             )}
                                             {capacityUsedPct != null && (
                                                 <div style={{
@@ -689,8 +816,13 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
 
                 <div style={{
                     padding: '16px 24px', borderTop: '1px solid #333', background: '#252526',
-                    display: 'flex', justifyContent: 'flex-end', gap: '12px'
+                    display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '12px'
                 }}>
+                    {!isRunning && !isComplete && !error && !showDeleteConfirm && startBlockedReason && (
+                        <span id="backup-start-blocked" style={{ flex: 1, fontSize: '0.85em', color: '#aaa' }}>
+                            {startBlockedReason}
+                        </span>
+                    )}
                     {!isRunning && !isComplete && !error && !showDeleteConfirm && (
                         <button
                             onClick={onClose}
@@ -742,14 +874,15 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                     {!isRunning && !isComplete && !error && !showDeleteConfirm && (
                         <button
                             onClick={startBackup}
-                            disabled={previewLoading}
+                            disabled={startBlockedReason !== null}
+                            aria-describedby={startBlockedReason ? 'backup-start-blocked' : undefined}
                             style={{
-                                padding: '10px 24px', background: previewLoading ? '#555' : '#0078d4', border: 'none',
-                                color: '#fff', borderRadius: 6, cursor: previewLoading ? 'wait' : 'pointer', fontWeight: 600,
+                                padding: '10px 24px', background: startBlockedReason ? '#555' : '#0078d4', border: 'none',
+                                color: '#fff', borderRadius: 6, cursor: startBlockedReason ? (previewLoading ? 'wait' : 'not-allowed') : 'pointer', fontWeight: 600,
                                 transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,120,212,0.3)'
                             }}
-                            onMouseEnter={(e) => !previewLoading && (e.currentTarget.style.background = '#1084e4')}
-                            onMouseLeave={(e) => !previewLoading && (e.currentTarget.style.background = '#0078d4')}
+                            onMouseEnter={(e) => !startBlockedReason && (e.currentTarget.style.background = '#1084e4')}
+                            onMouseLeave={(e) => !startBlockedReason && (e.currentTarget.style.background = '#0078d4')}
                         >
                             Start Backup
                         </button>

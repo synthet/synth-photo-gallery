@@ -13,6 +13,7 @@ dist-ssr
 dist-electron
 release-builds/
 release-builds-v2/
+native/target/
 *.local
 
 # Editor directories and files
