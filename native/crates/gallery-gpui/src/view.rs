@@ -187,6 +187,9 @@ mod tests {
         fn thumbnail(&self, _: &str, _: &App) -> Load<Arc<RenderImage>> {
             unreachable!()
         }
+        fn image(&self, _: &str, _: &App) -> Load<Arc<RenderImage>> {
+            unreachable!()
+        }
     }
 
     fn folder(id: i64, name: &str) -> Folder {

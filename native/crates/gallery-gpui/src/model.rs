@@ -15,6 +15,8 @@ pub struct Folder {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Photo {
     pub name: SharedString,
+    /// The original file, as the database stores it.
+    pub path: Option<SharedString>,
     /// Absolute path of the thumbnail file.
     pub thumbnail: Option<SharedString>,
 }
@@ -49,7 +51,11 @@ pub fn folders_with_images(rows: &[Row]) -> Vec<Folder> {
 pub fn photos(rows: &[Row]) -> Vec<Photo> {
     let text = |row: &Row, key: &str| row.get(key)?.as_str().map(|text| SharedString::from(text.to_string()));
     rows.iter()
-        .map(|row| Photo { name: text(row, "file_name").unwrap_or_default(), thumbnail: text(row, "thumbnail_path") })
+        .map(|row| Photo {
+            name: text(row, "file_name").unwrap_or_default(),
+            path: text(row, "file_path"),
+            thumbnail: text(row, "thumbnail_path"),
+        })
         .collect()
 }
 
@@ -61,8 +67,8 @@ mod tests {
     #[test]
     fn keeps_a_photo_for_every_row() {
         let rows: Vec<Row> = [
-            json!({"id": 1, "file_name": "a.NEF", "thumbnail_path": "D:\\thumbs\\a.jpg"}),
-            json!({"id": 2, "file_name": null, "thumbnail_path": null}),
+            json!({"id": 1, "file_name": "a.NEF", "file_path": "D:/Photos/a.NEF", "thumbnail_path": "D:\\thumbs\\a.jpg"}),
+            json!({"id": 2, "file_name": null, "file_path": null, "thumbnail_path": null}),
         ]
         .into_iter()
         .map(|v| v.as_object().unwrap().clone())
@@ -70,8 +76,12 @@ mod tests {
         assert_eq!(
             photos(&rows),
             [
-                Photo { name: "a.NEF".into(), thumbnail: Some("D:\\thumbs\\a.jpg".into()) },
-                Photo { name: "".into(), thumbnail: None },
+                Photo {
+                    name: "a.NEF".into(),
+                    path: Some("D:/Photos/a.NEF".into()),
+                    thumbnail: Some("D:\\thumbs\\a.jpg".into()),
+                },
+                Photo { name: "".into(), path: None, thumbnail: None },
             ]
         );
     }

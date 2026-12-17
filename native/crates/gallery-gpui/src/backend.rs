@@ -3,7 +3,7 @@
 
 use crate::grid::{Load, PAGE, Source};
 use crate::model::{self, Photo};
-use crate::thumbs;
+use crate::{decode, thumbs};
 use anyhow::{Context as _, Result};
 use gallery_core::Gallery;
 use gallery_core::queries::ImageQueryOptions;
@@ -78,6 +78,22 @@ impl Source for LibraryFolder {
         Box::pin(cx.global::<Backend>().run(|gallery| async move {
             let file = gallery.resolve_media_file(&path).await.map_err(|e| anyhow::anyhow!("{path}: {e:?}"))?;
             tokio::task::spawn_blocking(move || thumbs::decode(&std::fs::read(file)?)).await?
+        }))
+    }
+
+    fn image(&self, path: &str, cx: &App) -> Load<Arc<RenderImage>> {
+        let path = path.to_string();
+        Box::pin(cx.global::<Backend>().run(|gallery| async move {
+            let started = std::time::Instant::now();
+            let preview = gallery.extract_nef_preview(&path).await?;
+            let is_raw = gallery_core::paths::extension_lower(&path).as_deref() == Some("nef");
+            if is_raw && !preview.success {
+                anyhow::bail!("This RAW file has no embedded preview the viewer can show.");
+            }
+            let image = tokio::task::spawn_blocking(move || decode::decode(&preview.bytes, decode::MAX_EDGE)).await??;
+            let name = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+            log::info!("[Viewer] {name} opened in {} ms", started.elapsed().as_millis());
+            Ok(image)
         }))
     }
 }
