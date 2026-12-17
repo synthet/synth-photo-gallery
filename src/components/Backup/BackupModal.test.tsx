@@ -176,3 +176,24 @@ it('checks the same drive again when it was reopened while its settings were bei
     await act(async () => checks[2].resolve(plan(9)));
     expect(start().disabled).toBe(false);
 });
+
+it.each(['still running', 'finished'])('keeps Start off for a drive being saved when a save on another drive is %s', async (other) => {
+    const finish: Record<string, () => void> = {};
+    vi.mocked(bridge.backupSetFleetIdentity).mockImplementation((path) => new Promise((resolve) => {
+        finish[path] = () => resolve({ ordinal: 3, size: 3 });
+    }));
+    saveNewSettings();
+    await act(async () => rerender(modal('H:\\Photos')));
+    saveNewSettings();
+    if (other === 'finished') await act(async () => finish['H:\\Photos']());
+    await act(async () => rerender(modal('E:\\Photos')));
+    await act(async () => checks[checks.length - 1].resolve(plan(7)));
+    expect(start().disabled).toBe(true);
+    expect(screen.getByText(/Saving the drive settings/)).toBeTruthy();
+
+    const before = checks.length;
+    await act(async () => finish['E:\\Photos']());
+    await asked(before + 1);
+    await act(async () => checks[before].resolve(plan(9)));
+    expect(start().disabled).toBe(false);
+});

@@ -49,9 +49,9 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [driveOrdinalInput, setDriveOrdinalInput] = useState(1);
     const [fleetSizeInput, setFleetSizeInput] = useState(1);
     const [fleetOptions, setFleetOptions] = useState<BackupFleetOptions>({});
-    /** The drive whose settings are being stored. The window can move to another drive meanwhile. */
-    const [savingTarget, setSavingTarget] = useState<string | null>(null);
-    const fleetSaving = savingTarget !== null && savingTarget === targetPath;
+    /** Drives whose settings are being stored. The window can move to another drive meanwhile. */
+    const [savingTargets, setSavingTargets] = useState<readonly string[]>([]);
+    const fleetSaving = savingTargets.includes(targetPath);
     const [fleetError, setFleetError] = useState<string | null>(null);
     const runRef = useRef(false);
 
@@ -213,7 +213,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const saveFleetIdentity = async () => {
         const target = targetPath;
         const isShown = () => openTargetRef.current === target;
-        setSavingTarget(target);
+        setSavingTargets((saving) => [...saving, target]);
         setFleetError(null);
         try {
             await bridge.backupSetFleetIdentity(target, driveOrdinalInput, fleetSizeInput, fleetOptions);
@@ -230,7 +230,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
             if (isShown()) setFleetError(err instanceof Error ? err.message : String(err));
             else console.error('Failed to save drive settings:', err);
         } finally {
-            setSavingTarget((saving) => (saving === target ? null : saving));
+            setSavingTargets((saving) => saving.filter((path) => path !== target));
         }
     };
 
