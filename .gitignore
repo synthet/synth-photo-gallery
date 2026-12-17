@@ -107,3 +107,6 @@ codex-session-*.md
 /.agent-memory/raw-sessions/*
 /.agent-memory/worklogs/
 /docs/_local/
+
+# Editor workspace files stay local
+*.code-workspace
