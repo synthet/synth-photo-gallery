@@ -1,0 +1,37 @@
+name: Native (Rust)
+
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - ".github/workflows/native.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "native/**"
+      - ".github/workflows/native.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Clippy and tests (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: native
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
