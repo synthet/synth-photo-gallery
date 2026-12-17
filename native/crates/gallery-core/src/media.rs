@@ -143,8 +143,12 @@ impl Gallery {
 
     /// Full request → file resolution used by the protocol handler.
     pub async fn resolve_media_request(&self, uri_path: &str, query: Option<&str>) -> Result<PathBuf, MediaError> {
-        let parsed = parse_media_request(uri_path, query)?;
-        let abs = paths::absolutize_thumbnail_path(&parsed, &self.gallery_root, self.config.paths.thumbnail_base_dir.as_deref());
+        self.resolve_media_file(&parse_media_request(uri_path, query)?).await
+    }
+
+    /// The readable file behind a stored media path, after the renamed-backend fallback and the access check.
+    pub async fn resolve_media_file(&self, file_path: &str) -> Result<PathBuf, MediaError> {
+        let abs = paths::absolutize_thumbnail_path(file_path, &self.gallery_root, self.config.paths.thumbnail_base_dir.as_deref());
         if !abs.is_absolute() {
             return Err(MediaError::Forbidden("Access denied"));
         }

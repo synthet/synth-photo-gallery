@@ -12,9 +12,16 @@ pub struct Folder {
     pub image_count: u64,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Photo {
+    pub name: SharedString,
+    /// Absolute path of the thumbnail file.
+    pub thumbnail: Option<SharedString>,
+}
+
 /// node-pg returns int8 as a string and int4 as a number; `gallery-core` keeps that.
-fn integer(row: &Row, key: &str) -> Option<i64> {
-    match row.get(key)? {
+pub fn integer(value: &Value) -> Option<i64> {
+    match value {
         Value::Number(n) => n.as_i64(),
         Value::String(s) => s.parse().ok(),
         _ => None,
@@ -28,13 +35,21 @@ pub fn folders_with_images(rows: &[Row]) -> Vec<Folder> {
             let path = row.get("path")?.as_str()?.trim_end_matches('/');
             let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
             Some(Folder {
-                id: integer(row, "id")?,
+                id: integer(row.get("id")?)?,
                 name: name.to_string().into(),
                 parent: parent.to_string().into(),
-                image_count: integer(row, "image_count")?.try_into().ok()?,
+                image_count: integer(row.get("image_count")?)?.try_into().ok()?,
             })
         })
         .filter(|folder| folder.image_count > 0)
+        .collect()
+}
+
+/// One photo per row, so that a photo's position in the folder stays right.
+pub fn photos(rows: &[Row]) -> Vec<Photo> {
+    let text = |row: &Row, key: &str| row.get(key)?.as_str().map(|text| SharedString::from(text.to_string()));
+    rows.iter()
+        .map(|row| Photo { name: text(row, "file_name").unwrap_or_default(), thumbnail: text(row, "thumbnail_path") })
         .collect()
 }
 
@@ -42,6 +57,24 @@ pub fn folders_with_images(rows: &[Row]) -> Vec<Folder> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn keeps_a_photo_for_every_row() {
+        let rows: Vec<Row> = [
+            json!({"id": 1, "file_name": "a.NEF", "thumbnail_path": "D:\\thumbs\\a.jpg"}),
+            json!({"id": 2, "file_name": null, "thumbnail_path": null}),
+        ]
+        .into_iter()
+        .map(|v| v.as_object().unwrap().clone())
+        .collect();
+        assert_eq!(
+            photos(&rows),
+            [
+                Photo { name: "a.NEF".into(), thumbnail: Some("D:\\thumbs\\a.jpg".into()) },
+                Photo { name: "".into(), thumbnail: None },
+            ]
+        );
+    }
 
     #[test]
     fn keeps_folders_with_images_and_splits_the_path() {

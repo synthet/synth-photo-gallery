@@ -2,11 +2,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod grid;
 mod model;
+mod thumbs;
 mod view;
 
 use anyhow::{Context as _, Result};
-use backend::Backend;
+use backend::{Backend, LibraryFolder};
 use gallery_core::Gallery;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, AppContext as _, Bounds, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, px, size};
@@ -55,7 +57,7 @@ fn main() {
             folders
         });
         gpui_kit::open_window(options, cx, move |_window, cx| {
-            cx.new(|cx| view::Viewer::new(async move { folders?.await }, cx))
+            cx.new(|cx| view::Viewer::new(async move { folders?.await }, |folder| Box::new(LibraryFolder { id: folder.id }), cx))
         })
         .detach_and_log_err(cx);
         cx.activate(true);
@@ -86,6 +88,7 @@ mod tests {
                     loaded.send(()).ok();
                     result
                 },
+                |_| unreachable!("there is no folder to select"),
                 cx,
             )
         });

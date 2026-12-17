@@ -2180,6 +2180,7 @@ dependencies = [
  "env_logger",
  "gallery-core",
  "gpui-kit",
+ "image",
  "log",
  "serde_json",
  "tempfile",

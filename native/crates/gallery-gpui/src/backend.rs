@@ -1,8 +1,13 @@
 //! Runs `gallery-core` on its own tokio runtime. GPUI has its own executor, and tokio-postgres,
 //! `tokio::fs` and the exiftool process all need a tokio reactor.
 
+use crate::grid::{Load, PAGE, Source};
+use crate::model::{self, Photo};
+use crate::thumbs;
 use anyhow::{Context as _, Result};
 use gallery_core::Gallery;
+use gallery_core::queries::ImageQueryOptions;
+use gpui_kit::{App, RenderImage};
 use std::future::Future;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
@@ -36,6 +41,44 @@ impl Backend {
     {
         let task = self.runtime.spawn(work(self.gallery.clone()));
         async move { task.await.context("a background task stopped")? }
+    }
+}
+
+/// One library folder, best score first, read through the global `Backend`.
+pub struct LibraryFolder {
+    pub id: i64,
+}
+
+impl Source for LibraryFolder {
+    fn count(&self, cx: &App) -> Load<usize> {
+        let options = ImageQueryOptions { folder_id: Some(self.id), ..Default::default() };
+        Box::pin(cx.global::<Backend>().run(|gallery| async move {
+            let count = gallery.get_image_count(&options).await?;
+            model::integer(&count).and_then(|count| count.try_into().ok()).context("unexpected image count")
+        }))
+    }
+
+    fn page(&self, offset: usize, cx: &App) -> Load<Vec<Photo>> {
+        let options = ImageQueryOptions {
+            folder_id: Some(self.id),
+            limit: Some(PAGE as i64),
+            offset: Some(offset as i64),
+            ..Default::default()
+        };
+        Box::pin(cx.global::<Backend>().run(move |gallery| async move {
+            let started = std::time::Instant::now();
+            let photos = model::photos(&gallery.get_images(&options).await?);
+            log::info!("[Grid] photos {offset} to {} in {} ms", offset + photos.len(), started.elapsed().as_millis());
+            Ok(photos)
+        }))
+    }
+
+    fn thumbnail(&self, path: &str, cx: &App) -> Load<Arc<RenderImage>> {
+        let path = path.to_string();
+        Box::pin(cx.global::<Backend>().run(|gallery| async move {
+            let file = gallery.resolve_media_file(&path).await.map_err(|e| anyhow::anyhow!("{path}: {e:?}"))?;
+            tokio::task::spawn_blocking(move || thumbs::decode(&std::fs::read(file)?)).await?
+        }))
     }
 }
 
