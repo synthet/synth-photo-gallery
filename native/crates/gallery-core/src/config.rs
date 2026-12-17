@@ -69,11 +69,21 @@ fn read_json_object(path: &Path) -> Result<Map<String, Value>, String> {
     }
 }
 
-fn read_or_warn(path: &Path) -> Map<String, Value> {
+fn read_or_warn(path: &Path, warnings: &mut Vec<String>) -> Map<String, Value> {
     read_json_object(path).unwrap_or_else(|warning| {
         log::warn!("[Config] {warning}");
+        warnings.push(warning);
         Map::new()
     })
+}
+
+/// What `load_app_config` found.
+pub struct LoadedConfig {
+    pub config: AppConfig,
+    /// The merged JSON (what `system:get-config` serves). Contains secrets; never log it.
+    pub raw: Value,
+    /// Files that exist but were ignored, worded for the user.
+    pub warnings: Vec<String>,
 }
 
 /// `deepMergeConfig`: nested objects merge, everything else (arrays included) replaces.
@@ -89,20 +99,23 @@ pub fn deep_merge(target: &mut Map<String, Value>, source: Map<String, Value>) {
 }
 
 /// Loads `<gallery_root>/config.json` (or `GALLERY_CONFIG`) plus `environment.json` next to it.
-/// Returns the typed view, the raw merged JSON (what `system:get-config` serves) and the path.
-pub fn load_app_config(gallery_root: &Path) -> anyhow::Result<(AppConfig, Value, PathBuf)> {
+pub fn load_app_config(gallery_root: &Path) -> anyhow::Result<LoadedConfig> {
     let config_path = std::env::var_os("GALLERY_CONFIG")
         .map(PathBuf::from)
         .unwrap_or_else(|| gallery_root.join("config.json"));
-    let mut base = read_or_warn(&config_path);
+    let mut warnings = Vec::new();
+    let mut base = read_or_warn(&config_path, &mut warnings);
     let env_path = config_path
         .parent()
         .map(|p| p.join("environment.json"))
         .unwrap_or_else(|| PathBuf::from("environment.json"));
-    deep_merge(&mut base, read_or_warn(&env_path));
+    deep_merge(&mut base, read_or_warn(&env_path, &mut warnings));
     let raw = Value::Object(base);
-    let cfg: AppConfig = serde_json::from_value(raw.clone())?;
-    Ok((cfg, raw, config_path))
+    // Serde's own message quotes the value, which can be the password: name the field only.
+    let config: AppConfig = serde_path_to_error::deserialize(raw.clone()).map_err(|e| {
+        anyhow::anyhow!("`{}` in config.json or environment.json has the wrong type", e.path())
+    })?;
+    Ok(LoadedConfig { config, raw, warnings })
 }
 
 #[cfg(test)]
@@ -125,6 +138,26 @@ mod tests {
 
         std::fs::write(&path, "{\"a\": 1}").unwrap();
         assert_eq!(Value::Object(read_json_object(&path).unwrap()), json!({"a": 1}));
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_type_is_reported_by_field_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("config.json"), r#"{"database": {"postgres": {"password": 123456}}}"#).unwrap();
+        let error = format!("{:#}", load_app_config(tmp.path()).err().unwrap());
+        assert!(error.contains("config.json") && error.contains("database.postgres.password"), "{error}");
+        assert!(!error.contains("123456"), "{error}");
+    }
+
+    #[test]
+    fn ignored_files_are_listed_as_warnings() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("config.json"), r#"{"database": {"engine": "postgres"}}"#).unwrap();
+        std::fs::write(tmp.path().join("environment.json"), "").unwrap();
+        let loaded = load_app_config(tmp.path()).unwrap();
+        assert_eq!(loaded.config.database.engine.as_deref(), Some("postgres"));
+        assert_eq!(loaded.warnings.len(), 1);
+        assert!(loaded.warnings[0].contains("environment.json"), "{:?}", loaded.warnings);
     }
 
     #[test]

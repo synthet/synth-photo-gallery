@@ -18,6 +18,8 @@ pub struct Gallery {
     pub config: config::AppConfig,
     /// Merged `config.json` + `environment.json` as loaded (contains secrets; never log it).
     pub raw_config: serde_json::Value,
+    /// Config files that exist but were ignored, worded for the user.
+    pub config_warnings: Vec<String>,
     /// The `image-scoring-gallery` checkout (Electron's `projectRoot`): config and relative paths resolve here.
     pub gallery_root: PathBuf,
     pub db: db::Db,
@@ -34,7 +36,8 @@ pub struct NefPreview {
 
 impl Gallery {
     pub fn new(gallery_root: &Path, exiftool_exe: PathBuf) -> Result<Self> {
-        let (config, raw_config, _path) = config::load_app_config(gallery_root)?;
+        let config::LoadedConfig { config, raw: raw_config, warnings: config_warnings } =
+            config::load_app_config(gallery_root)?;
         if config.database.engine.as_deref().is_some_and(|e| e != "postgres") {
             log::warn!("[Config] database.engine is not 'postgres'; this crate only implements direct Postgres");
         }
@@ -42,6 +45,7 @@ impl Gallery {
         Ok(Self {
             config,
             raw_config,
+            config_warnings,
             gallery_root: gallery_root.to_path_buf(),
             db,
             exiftool: exiftool::ExifTool::new(exiftool_exe),

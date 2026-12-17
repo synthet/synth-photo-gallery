@@ -33,5 +33,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      - name: Start the runner's PostgreSQL
+        run: Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+
+      # Includes the ignored tests, which need that server. "root" is the runner image's public default.
       - name: Tests
-        run: cargo test --locked
+        env:
+          GALLERY_TEST_PG_PASSWORD: root
+        run: cargo test --locked -- --include-ignored
