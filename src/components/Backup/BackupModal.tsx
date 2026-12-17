@@ -49,12 +49,16 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
     const [driveOrdinalInput, setDriveOrdinalInput] = useState(1);
     const [fleetSizeInput, setFleetSizeInput] = useState(1);
     const [fleetOptions, setFleetOptions] = useState<BackupFleetOptions>({});
-    const [fleetSaving, setFleetSaving] = useState(false);
+    /** Drives whose settings are being stored. The window can move to another drive meanwhile. */
+    const [savingTargets, setSavingTargets] = useState<readonly string[]>([]);
+    const fleetSaving = savingTargets.includes(targetPath);
     const [fleetError, setFleetError] = useState<string | null>(null);
     const runRef = useRef(false);
 
     /** Counts drive checks, so one that was replaced cannot bring back a plan for other settings or another drive. */
     const previewRequestRef = useRef(0);
+    /** The drive the window shows now, or null while it is closed. */
+    const openTargetRef = useRef<string | null>(null);
 
     const dropPreview = useCallback(() => {
         previewRequestRef.current++;
@@ -86,6 +90,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
 
     useEffect(() => {
         previewRequestRef.current++;
+        openTargetRef.current = isOpen ? targetPath : null;
         if (isOpen && targetPath) {
             bridge.backupCheckTarget(targetPath)
                 .then(info => {
@@ -202,25 +207,31 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
 
     /**
      * Persist the fleet position into the destination's own manifest, then reload the
-     * preview — the tier split depends entirely on this value.
+     * preview — the tier split depends entirely on this value. If the window shows another
+     * drive by then, that drive's plan and settings stay as they are.
      */
-    const saveFleetIdentity = () => {
-        setFleetSaving(true);
+    const saveFleetIdentity = async () => {
+        const target = targetPath;
+        const isShown = () => openTargetRef.current === target;
+        setSavingTargets((saving) => [...saving, target]);
         setFleetError(null);
-        bridge.backupSetFleetIdentity(targetPath, driveOrdinalInput, fleetSizeInput, fleetOptions)
-            .then(() => {
-                dropPreview();
-                return bridge.backupCheckTarget(targetPath);
-            })
-            .then(info => {
-                setTargetInfo(info);
-                setDriveOrdinalInput(info?.driveOrdinal ?? 1);
-                setFleetSizeInput(info?.fleetSize ?? 1);
-                setFleetOptions(info?.fleetOptions ?? {});
-                return loadPreview(targetPath);
-            })
-            .catch(err => setFleetError(err instanceof Error ? err.message : String(err)))
-            .finally(() => setFleetSaving(false));
+        try {
+            await bridge.backupSetFleetIdentity(target, driveOrdinalInput, fleetSizeInput, fleetOptions);
+            if (!isShown()) return;
+            dropPreview();
+            const info = await bridge.backupCheckTarget(target);
+            if (!isShown()) return;
+            setTargetInfo(info);
+            setDriveOrdinalInput(info?.driveOrdinal ?? 1);
+            setFleetSizeInput(info?.fleetSize ?? 1);
+            setFleetOptions(info?.fleetOptions ?? {});
+            void loadPreview(target);
+        } catch (err) {
+            if (isShown()) setFleetError(err instanceof Error ? err.message : String(err));
+            else console.error('Failed to save drive settings:', err);
+        } finally {
+            setSavingTargets((saving) => saving.filter((path) => path !== target));
+        }
     };
 
     const startBlockedReason = previewLoading
@@ -343,7 +354,7 @@ export const BackupModal: React.FC<Props> = ({ isOpen, targetPath, onClose, onCo
                                     style={fleetInputStyle}
                                 />
                                 <button
-                                    onClick={saveFleetIdentity}
+                                    onClick={() => void saveFleetIdentity()}
                                     disabled={fleetSaving || !fleetDirty}
                                     title={fleetDirty
                                         ? 'Write this position into the drive’s manifest'
