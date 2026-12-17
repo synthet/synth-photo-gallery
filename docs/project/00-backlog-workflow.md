@@ -148,7 +148,7 @@ The backend repo holds the canonical cross-repo coordination doc:
 |------|----------|
 | **Canonical queue** | [Project board](https://github.com/users/synthet/projects/1) |
 | **Issue trackers** | [gallery issues](https://github.com/synthet/image-scoring-gallery/issues), [backend issues](https://github.com/synthet/image-scoring-pipeline/issues) |
-| **Pointer (this repo)** | [`TODO.md`](../../TODO.md) |
+| **Pointer (this repo)** | [`BACKLOG.md`](BACKLOG.md) |
 | **Pointer (backend)** | [backend `TODO.md`](https://github.com/synthet/image-scoring-pipeline/blob/main/TODO.md) |
 | **This contract** | here, plus [backend sibling](https://github.com/synthet/image-scoring-pipeline/blob/main/docs/project/00-backlog-workflow.md) |
 

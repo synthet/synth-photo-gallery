@@ -97,7 +97,7 @@ See [WIKI_SCHEMA.md](WIKI_SCHEMA.md) for the canonical field rules and maintenan
 - [planning/reference-workflow-improvement-candidates.md](planning/reference-workflow-improvement-candidates.md) - improvement candidates for an evidence-led, reversible, accessible review workspace.
 - [project/INDEX.md](project/INDEX.md) - project/backlog docs.
 - [project/00-backlog-workflow.md](project/00-backlog-workflow.md) - backlog workflow.
-- [../TODO.md](../TODO.md) - canonical repo-root task list.
+- [project/BACKLOG.md](project/BACKLOG.md) - pointer to the project board, the canonical task queue.
 
 ## Reports
 
