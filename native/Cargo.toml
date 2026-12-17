@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/gallery-core"]
+members = ["crates/gallery-core", "crates/gallery-gpui"]
 
 [workspace.package]
 edition = "2021"

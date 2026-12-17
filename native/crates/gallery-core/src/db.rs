@@ -128,6 +128,7 @@ pub struct Db {
 }
 
 impl Db {
+    /// Every session starts read-only, so PostgreSQL itself refuses a write sent by mistake.
     pub fn new(cfg: PostgresConfig) -> Result<Self> {
         let mut pg = tokio_postgres::Config::new();
         pg.host(cfg.host.as_deref().unwrap_or("127.0.0.1"))
@@ -135,6 +136,7 @@ impl Db {
             .dbname(cfg.database.as_deref().unwrap_or("image_scoring"))
             .user(cfg.user.as_deref().unwrap_or("postgres"))
             .application_name("driftara-gallery-native")
+            .options("-c default_transaction_read_only=on")
             .connect_timeout(std::time::Duration::from_secs(5));
         if let Some(pw) = cfg.password.as_deref() {
             pg.password(pw);
@@ -216,6 +218,27 @@ fn describe_pg_error(e: tokio_postgres::Error) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a PostgreSQL server on 127.0.0.1: GALLERY_TEST_PG_PASSWORD, and GALLERY_TEST_PG_PORT
+    /// when it is not 5432. The write runs in a transaction that is always rolled back.
+    #[tokio::test]
+    #[ignore = "needs a PostgreSQL server"]
+    async fn a_write_is_refused() {
+        let db = Db::new(PostgresConfig {
+            port: std::env::var("GALLERY_TEST_PG_PORT").ok().map(|p| p.parse().unwrap()),
+            database: Some("postgres".into()),
+            password: std::env::var("GALLERY_TEST_PG_PASSWORD").ok(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(db.check_connection().await);
+
+        let client = db.client().await.unwrap();
+        let write = client.batch_execute("BEGIN; CREATE TABLE gallery_native_write_probe (id int)").await;
+        client.batch_execute("ROLLBACK").await.unwrap();
+        let error = write.expect_err("the write must be refused");
+        assert_eq!(error.code().unwrap().code(), "25006", "read_only_sql_transaction: {error}");
+    }
 
     #[test]
     fn placeholders_outside_strings_only() {
