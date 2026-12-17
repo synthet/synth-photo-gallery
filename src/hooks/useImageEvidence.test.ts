@@ -53,6 +53,64 @@ describe('useImageEvidence', () => {
         await waitFor(() => expect(result.current.data?.image_id).toBe(2));
     });
 
+    it('rejects evidence for another image and does not keep it', async () => {
+        vi.mocked(bridge.getImageEvidence).mockResolvedValue({ ...payload, image_id: 9 });
+        const { result, rerender } = renderHook(
+            ({ enabled }) => useImageEvidence(1, enabled),
+            { initialProps: { enabled: true } },
+        );
+        await waitFor(() => expect(result.current.error).toBe('Evidence belongs to another image'));
+        expect(result.current.data).toBeNull();
+        rerender({ enabled: false });
+        rerender({ enabled: true });
+        expect(bridge.getImageEvidence).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(result.current.loading).toBe(false));
+    });
+
+    it('asks once for an image without evidence, until it is refreshed', async () => {
+        vi.mocked(bridge.getImageEvidence).mockResolvedValueOnce(null).mockResolvedValueOnce(payload);
+        const { result, rerender } = renderHook(
+            ({ enabled }) => useImageEvidence(1, enabled),
+            { initialProps: { enabled: true } },
+        );
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        rerender({ enabled: false });
+        rerender({ enabled: true });
+        expect(result.current.loading).toBe(false);
+        expect(bridge.getImageEvidence).toHaveBeenCalledTimes(1);
+        act(() => result.current.refresh());
+        await waitFor(() => expect(result.current.data).toEqual(payload));
+    });
+
+    it('keeps using the cache for other images after a refresh', async () => {
+        vi.mocked(bridge.getImageEvidence).mockImplementation(async (id) => ({ ...payload, image_id: id }));
+        const { result, rerender } = renderHook(({ id }) => useImageEvidence(id, true), { initialProps: { id: 1 } });
+        await waitFor(() => expect(result.current.data?.image_id).toBe(1));
+        act(() => result.current.refresh());
+        await waitFor(() => expect(result.current.data?.image_id).toBe(1));
+        rerender({ id: 2 });
+        await waitFor(() => expect(result.current.data?.image_id).toBe(2));
+        rerender({ id: 1 });
+        expect(result.current.data?.image_id).toBe(1);
+        expect(bridge.getImageEvidence).toHaveBeenCalledTimes(3);
+    });
+
+    it('drops the oldest entry beyond 100 images', async () => {
+        vi.mocked(bridge.getImageEvidence).mockImplementation(async (id) => ({ ...payload, image_id: id }));
+        const { result, rerender } = renderHook(({ id }) => useImageEvidence(id, true), { initialProps: { id: 1 } });
+        for (let id = 1; id <= 101; id += 1) {
+            await act(async () => rerender({ id }));
+            expect(result.current.data?.image_id).toBe(id);
+        }
+        rerender({ id: 2 });
+        expect(result.current.data?.image_id).toBe(2);
+        expect(bridge.getImageEvidence).toHaveBeenCalledTimes(101);
+        rerender({ id: 1 });
+        expect(result.current.data).toBeNull();
+        await waitFor(() => expect(bridge.getImageEvidence).toHaveBeenCalledTimes(102));
+        await waitFor(() => expect(result.current.data?.image_id).toBe(1));
+    });
+
     it('reports fetch errors and refreshes after a failure', async () => {
         vi.mocked(bridge.getImageEvidence)
             .mockRejectedValueOnce(new Error('Unavailable'))

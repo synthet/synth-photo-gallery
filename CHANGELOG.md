@@ -4,10 +4,14 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ## [Unreleased]
 
+### Added
+- **Review evidence and crop preview**: The photo viewer has a collapsed "Review evidence and crop" panel. It shows the focus measured inside and outside the subject, score differences from the previous photo in the view, and a 1:1, 4:5 or 16:9 crop around the subject. The score breakdown appears once the backend sends one. It only previews; nothing is written. The crop is hidden when the preview has a different shape from the thumbnail the evidence was measured on.
+
 ### Changed
 - **Start Backup says why it is off**: While the button is disabled, the Backup window shows the reason and how many photos it has found on the drive. After you save new drive settings, the old plan is no longer shown.
 
 ### Fixed
+- **Photo preview**: closing or leaving a RAW photo while its preview is still being rotated no longer replaces the next photo's preview.
 - **Old backup plan after a settings change**: If you saved new drive settings while the drive was still being checked, the old plan could come back and be started. The window now uses only the latest check, also when you switch drives or close the window while settings are being saved.
 - **Failed drive checks were hidden**: If the check before a backup fails, the window now shows the error and the backup can't be started.
 - **Unreadable files treated as missing**: On a numbered drive, the check now tries again when it can't read a file, then stops and names it. Before, the photo was left out of the plan and could be copied again.

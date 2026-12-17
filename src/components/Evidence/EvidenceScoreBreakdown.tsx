@@ -15,6 +15,10 @@ export function EvidenceScoreBreakdown({
     onShowLayer?: (layer: EvidenceLayerId) => void;
 }) {
     if (!evidence?.criteria?.length) return null;
+    const burst = [
+        evidence.burst?.best_frame === true && 'Best frame in burst',
+        evidence.burst?.nearly_tied === true && 'Nearly tied',
+    ].filter(Boolean);
     return (
         <div data-testid="evidence-score-breakdown" style={{ marginTop: 12 }}>
             <div style={{ fontSize: '0.85em', fontWeight: 600, marginBottom: 6 }}>Score breakdown</div>
@@ -46,9 +50,9 @@ export function EvidenceScoreBreakdown({
                     </div>
                 );
             })}
-            {evidence.burst && (
+            {burst.length > 0 && (
                 <div style={{ marginTop: 8, fontSize: '0.75em', color: 'var(--color-text-muted)' }}>
-                    Burst explainability hooks (best frame / nearly tied) attach here — see planned doc §1.
+                    {burst.join(' · ')}
                 </div>
             )}
         </div>
