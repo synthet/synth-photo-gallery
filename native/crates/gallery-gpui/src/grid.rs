@@ -3,12 +3,13 @@
 
 use crate::model::Photo;
 use crate::thumbs::ThumbCache;
+use crate::viewer::PhotoView;
 use anyhow::Result;
 use gpui_kit::component::{ActiveTheme, scroll::ScrollableElement};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, ObjectFit, RenderImage, SharedString, Subscription, UniformListScrollHandle, Window, div,
-    img, px, uniform_list,
+    AnyElement, App, ClickEvent, Context, Entity, ObjectFit, RenderImage, ScrollStrategy, SharedString, Subscription,
+    UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -34,6 +35,8 @@ pub trait Source {
     /// Up to `PAGE` photos from `offset`, in a fixed order.
     fn page(&self, offset: usize, cx: &App) -> Load<Vec<Photo>>;
     fn thumbnail(&self, path: &str, cx: &App) -> Load<Arc<RenderImage>>;
+    /// The photo at full size: its embedded preview for a RAW file.
+    fn image(&self, path: &str, cx: &App) -> Load<Arc<RenderImage>>;
 }
 
 pub struct Grid {
@@ -55,6 +58,8 @@ pub struct Grid {
     /// Photos in those rows, as of the last `load_visible`.
     visible: Range<usize>,
     scroll: UniformListScrollHandle,
+    /// The photo open at full size.
+    photo_view: Option<Entity<PhotoView>>,
     _release: Subscription,
 }
 
@@ -88,6 +93,7 @@ impl Grid {
             rows: 0..0,
             visible: 0..0,
             scroll: UniformListScrollHandle::new(),
+            photo_view: None,
             _release: cx.on_release_in(window, |grid, window, _| release(grid.thumbs.clear(), window)),
         }
     }
@@ -97,8 +103,38 @@ impl Grid {
         self.error = Some(format!("{what}: {e:#}").into());
     }
 
-    fn photo(&self, position: usize) -> Option<&Photo> {
+    pub(crate) fn photo(&self, position: usize) -> Option<&Photo> {
         self.pages.get(&(position / PAGE))?.get(position % PAGE)
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        self.count.unwrap_or(0)
+    }
+
+    pub(crate) fn source(&self) -> &dyn Source {
+        self.source.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn photo_view(&self) -> Option<Entity<PhotoView>> {
+        self.photo_view.clone()
+    }
+
+    pub(crate) fn open(&mut self, position: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let grid = cx.entity();
+        self.photo_view = Some(cx.new(|cx| PhotoView::new(&grid, position, window, cx)));
+        cx.notify();
+    }
+
+    pub(crate) fn close_photo(&mut self, cx: &mut Context<Self>) {
+        self.photo_view = None;
+        cx.notify();
+    }
+
+    /// Brings the row of `position` into view, which also loads its page.
+    pub(crate) fn scroll_to(&mut self, position: usize, cx: &mut Context<Self>) {
+        self.scroll.scroll_to_item(position / self.columns, ScrollStrategy::Center);
+        cx.notify();
     }
 
     /// Starts loading what the rows on screen still need. Runs after every frame, and every load
@@ -186,7 +222,7 @@ impl Grid {
         .detach();
     }
 
-    fn card(&self, position: usize, cx: &Context<Self>) -> AnyElement {
+    fn card(&self, position: usize, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
         let photo = self.photo(position);
         let picture = match self.thumbs.get(position) {
@@ -197,10 +233,13 @@ impl Grid {
             None => div().into_any_element(),
         };
         div()
+            .id(position)
             .flex_1()
             .min_w_0()
             .h_full()
             .p_1()
+            .cursor_pointer()
+            .on_click(cx.listener(move |grid, _: &ClickEvent, window, cx| grid.open(position, window, cx)))
             .flex()
             .flex_col()
             .gap_1()
@@ -274,15 +313,15 @@ impl Render for Grid {
             .children(
                 self.error.clone().map(|error| div().px_3().py_2().text_sm().text_color(cx.theme().danger).child(error)),
             )
-            .child(div().flex_1().min_h_0().child(body))
+            .child(div().relative().flex_1().min_h_0().child(body).children(self.photo_view.clone()))
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::thumbs::tests::small_image;
-    use gpui_kit::{Entity, ScrollStrategy, TestAppContext, VisualTestContext};
+    use gpui_kit::{TestAppContext, VisualTestContext};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -290,10 +329,12 @@ mod tests {
 
     /// What a `Fake` was asked for.
     #[derive(Default)]
-    struct Asked {
-        offsets: Vec<usize>,
+    pub(crate) struct Asked {
+        pub(crate) offsets: Vec<usize>,
         images: HashMap<usize, Arc<RenderImage>>,
         thumbnails: usize,
+        /// The photo whose full-size image fails.
+        pub(crate) broken_image: Option<usize>,
     }
 
     /// A folder of `count` photos whose thumbnail path is their position.
@@ -315,7 +356,11 @@ mod tests {
                 return Box::pin(async { Err(anyhow::anyhow!("connection lost")) });
             }
             let photos = (offset..(offset + PAGE).min(self.count))
-                .map(|ix| Photo { name: format!("{ix}.NEF").into(), thumbnail: Some(ix.to_string().into()) })
+                .map(|ix| Photo {
+                    name: format!("{ix}.NEF").into(),
+                    path: Some(ix.to_string().into()),
+                    thumbnail: Some(ix.to_string().into()),
+                })
                 .collect();
             Box::pin(async move { Ok(photos) })
         }
@@ -327,15 +372,23 @@ mod tests {
             asked.images.insert(path.parse().unwrap(), image.clone());
             Box::pin(async move { Ok(image) })
         }
+
+        fn image(&self, path: &str, _: &App) -> Load<Arc<RenderImage>> {
+            if self.asked.borrow().broken_image == path.parse().ok() {
+                return Box::pin(async { Err(anyhow::anyhow!("no embedded preview")) });
+            }
+            let image = small_image();
+            Box::pin(async move { Ok(image) })
+        }
     }
 
-    struct Open<'a> {
-        grid: Entity<Grid>,
-        asked: Rc<RefCell<Asked>>,
-        cx: &'a mut VisualTestContext,
+    pub(crate) struct Open<'a> {
+        pub(crate) grid: Entity<Grid>,
+        pub(crate) asked: Rc<RefCell<Asked>>,
+        pub(crate) cx: &'a mut VisualTestContext,
     }
 
-    fn open(cx: &mut TestAppContext, count: usize, broken_page: Option<usize>, cache_bytes: usize) -> Open<'_> {
+    pub(crate) fn open(cx: &mut TestAppContext, count: usize, broken_page: Option<usize>, cache_bytes: usize) -> Open<'_> {
         cx.update(gpui_kit::init);
         let asked = Rc::new(RefCell::new(Asked::default()));
         let source = Box::new(Fake { count, broken_page, asked: asked.clone() });

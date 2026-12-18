@@ -2,10 +2,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod decode;
 mod grid;
 mod model;
 mod thumbs;
 mod view;
+mod viewer;
 
 use anyhow::{Context as _, Result};
 use backend::{Backend, LibraryFolder};

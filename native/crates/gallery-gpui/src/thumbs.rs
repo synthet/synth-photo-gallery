@@ -2,30 +2,16 @@
 
 use anyhow::Result;
 use gpui_kit::RenderImage;
-use image::{DynamicImage, ImageDecoder as _, ImageReader};
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::ops::Range;
 use std::sync::Arc;
 
 /// Longest side of a decoded thumbnail, in pixels. The files are 512.
 const EDGE: u32 = 384;
 
-/// Decodes a thumbnail file for the GPU, upright.
+/// Decodes a thumbnail file for the GPU, upright and small.
 pub fn decode(file: &[u8]) -> Result<Arc<RenderImage>> {
-    let mut decoder = ImageReader::new(Cursor::new(file)).with_guessed_format()?.into_decoder()?;
-    let orientation = decoder.orientation()?;
-    let mut image = DynamicImage::from_decoder(decoder)?;
-    if image.width().max(image.height()) > EDGE {
-        image = image.thumbnail(EDGE, EDGE);
-    }
-    image.apply_orientation(orientation);
-    let mut pixels = image.into_rgba8();
-    // GPUI wants BGRA.
-    for pixel in pixels.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Ok(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
+    crate::decode::decode(file, EDGE)
 }
 
 fn size_of(image: &RenderImage) -> usize {
@@ -113,8 +99,7 @@ impl ThumbCache {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use image::codecs::jpeg::JpegEncoder;
-    use image::{ImageEncoder as _, Rgb, RgbImage, RgbaImage};
+    use image::RgbaImage;
 
     /// 10 × 10 pixels: 400 bytes.
     pub(crate) fn small_image() -> Arc<RenderImage> {
@@ -161,31 +146,12 @@ pub(crate) mod tests {
         assert_eq!((cache.bytes(), cache.len()), (0, 0));
     }
 
-    /// A 600 × 400 JPEG, left half red, with an EXIF orientation.
-    fn jpeg(orientation: u8) -> Vec<u8> {
-        let pixels = RgbImage::from_fn(600, 400, |x, _| if x < 300 { Rgb([255, 0, 0]) } else { Rgb([0, 0, 255]) });
-        let mut exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
-        exif.extend([orientation, 0, 0, 0, 0, 0, 0, 0]);
-        let mut file = Vec::new();
-        let mut encoder = JpegEncoder::new(&mut file);
-        encoder.set_exif_metadata(exif).unwrap();
-        encoder.write_image(&pixels, 600, 400, image::ExtendedColorType::Rgb8).unwrap();
-        file
-    }
-
-    fn size_and_first_pixel(image: &RenderImage) -> ((i32, i32), [u8; 3]) {
-        let size = image.size(0);
-        let bytes = image.as_bytes(0).unwrap();
-        ((size.width.0, size.height.0), [bytes[0], bytes[1], bytes[2]].map(|c| if c > 127 { 255 } else { 0 }))
-    }
-
     #[test]
-    fn decodes_small_upright_and_bgra() {
-        const RED: [u8; 3] = [0, 0, 255];
-        const BLUE: [u8; 3] = [255, 0, 0];
-        assert_eq!(size_and_first_pixel(&decode(&jpeg(1)).unwrap()), ((384, 256), RED));
-        assert_eq!(size_and_first_pixel(&decode(&jpeg(3)).unwrap()), ((384, 256), BLUE));
-        assert_eq!(size_and_first_pixel(&decode(&jpeg(8)).unwrap()), ((256, 384), BLUE));
-        assert!(decode(b"not an image").is_err());
+    fn thumbnails_are_decoded_small() {
+        let pixels = image::RgbImage::new(600, 400);
+        let mut file = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut file).encode_image(&pixels).unwrap();
+        let size = decode(&file).unwrap().size(0);
+        assert_eq!((size.width.0, size.height.0), (384, 256));
     }
 }
