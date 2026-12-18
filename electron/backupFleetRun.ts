@@ -8,7 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { copyFileAtomic } from './atomicCopy';
+import { copyFileVerified } from './atomicCopy';
 import { relKey, type FleetPlan, type PlacedPhoto } from './backupFleetPlan';
 import { xmpSidecarPath } from './backupSpace';
 import type { BackupManifest, BackupManifestEntry } from './types';
@@ -58,9 +58,9 @@ export async function runFleetPlan(options: {
         manifest.images = [...rows.values()];
         await persistManifest();
     };
-    const record = ({ photo }: PlacedPhoto, size: number, hash: string): void => {
+    const record = ({ photo }: PlacedPhoto, size: number, hash: string, sha256?: string): void => {
         const { xmpSize, xmpMtime } = rows.get(relKey(photo.relPath)) ?? {};
-        rows.set(relKey(photo.relPath), { id: photo.id, relPath: photo.relPath, score: photo.score, size, hash, xmpSize, xmpMtime });
+        rows.set(relKey(photo.relPath), { id: photo.id, relPath: photo.relPath, score: photo.score, size, hash, xmpSize, xmpMtime, sha256 });
     };
 
     for (const p of plan.present) record(p, p.photo.sourceSize, p.photo.hash);
@@ -75,7 +75,7 @@ export async function runFleetPlan(options: {
             const source = xmpSidecarPath(photo.sourcePath);
             // Read before copying: an edit made meanwhile then looks newer next time.
             const { size, mtimeMs } = await fs.promises.stat(source);
-            await copyFileAtomic(source, xmpSidecarPath(path.join(targetPath, photo.relPath)));
+            await copyFileVerified(source, xmpSidecarPath(path.join(targetPath, photo.relPath)));
             const row = rows.get(relKey(photo.relPath));
             if (row) Object.assign(row, { xmpSize: size, xmpMtime: Math.floor(mtimeMs) });
             return true;
@@ -120,12 +120,12 @@ export async function runFleetPlan(options: {
                 }
 
                 await fs.promises.mkdir(path.dirname(dest), { recursive: true });
-                await copyFileAtomic(photo.sourcePath, dest);
+                const sha256 = await copyFileVerified(photo.sourcePath, dest);
                 if (await sizeOf(dest) !== photo.sourceSize) {
                     await fs.promises.unlink(dest).catch(() => undefined);
                     throw new Error('the copy is incomplete');
                 }
-                record(placed, photo.sourceSize, photo.hash);
+                record(placed, photo.sourceSize, photo.hash, sha256);
                 result.copied++;
                 if (photo.sourceXmpSize > 0) await copySidecar(placed);
                 failures = 0;

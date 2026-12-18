@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -22,6 +23,7 @@ vi.mock('../db', () => ({
 }));
 
 import { registerBackupHandlers } from './registerBackupHandlers';
+import { corruptCopies } from '../testCorruptCopies';
 
 type Handler = (...args: unknown[]) => Promise<{ ok?: boolean; success?: boolean; data?: unknown; error?: unknown }>;
 const handlers = new Map<string, Handler>();
@@ -215,5 +217,38 @@ describe('standalone backup', () => {
         const result = (await call('backup:run', { targetPath: dst })).data;
         expect(result).toMatchObject({ copied: 0, changedKept: 1 });
         expect(fs.readFileSync(path.join(dst, rel(1)), 'utf8')).toBe('original');
+    });
+
+    describe('content check', () => {
+        beforeEach(() => {
+            addPhoto(1, 0.9);
+            statfs.free = 500_000;
+            vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        });
+
+        it('keeps no copy and no manifest row when the copy differs from the original, and names it', async () => {
+            corruptCopies(Infinity);
+            const result = (await call('backup:run', { targetPath: dst })).data as { copied: number; errors: string[] };
+            expect(result.copied).toBe(0);
+            expect(result.errors).toEqual(['P1.NEF: the copy did not match the original twice']);
+            expect(fs.existsSync(path.dirname(path.join(dst, rel(1)))) ? onDrive() : []).toEqual([]);
+            expect(fs.existsSync(path.join(dst, 'manifest.json')) ? readManifest().images : []).toEqual([]);
+        });
+
+        it('records the content hash when a second copy matches', async () => {
+            corruptCopies(1);
+            const result = (await call('backup:run', { targetPath: dst })).data;
+            expect(result).toMatchObject({ copied: 1, errors: [] });
+            const sha256 = crypto.createHash('sha256').update('x'.repeat(100)).digest('hex');
+            expect(readManifest().images).toMatchObject([{ id: 1, sha256 }]);
+        });
+
+        it('checks the sidecar too, and keeps the photo when only its sidecar differs', async () => {
+            fs.writeFileSync(path.join(src, 'P1.xmp'), '<xmp/>');
+            corruptCopies(Infinity, (dest) => dest.endsWith('.xmp.part'));
+            const result = (await call('backup:run', { targetPath: dst })).data;
+            expect(result).toMatchObject({ copied: 1 });
+            expect(onDrive()).toEqual(['P1.NEF']);
+        });
     });
 });

@@ -13,6 +13,8 @@ Chronological record of wiki maintenance activities. Newest entries first.
 
 ## 2026-12
 
+- 2026-12-18: updated — `architecture/backup-feature.md`: new section "Content check of new copies" (isgal-oq4zd).
+
 - 2026-12-16: created — [GPUI read-only viewer spike](specs/gpui-viewer-spike/spec.md) and its [tasks](specs/gpui-viewer-spike/tasks.md), following the Tauri spike (#270). Indexed in [README.md](README.md).
 - 2026-12-15: updated — [architecture/backup-feature.md](architecture/backup-feature.md): manifest version 2, fast destination scan, sidecar freshness and the plan list for fleet drives.
 - 2026-12-15: updated — [architecture/backup-feature.md](architecture/backup-feature.md): fleet section rewritten for burst ranking, per-drive settings (`mirrorOnly`, `archiveRejected`, `capacityLimitBytes`) and making room on full drives; added `mirrorTopN` and `replaceChanged`.

@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { runFleetPlan } from './backupFleetRun';
 import type { FleetPlan, FleetPhoto, PlacedPhoto } from './backupFleetPlan';
 import type { BackupManifest } from './types';
+import { corruptCopies } from './testCorruptCopies';
 
 let root = '';
 let src = '';
@@ -17,7 +19,10 @@ beforeEach(() => {
     fs.mkdirSync(src);
     fs.mkdirSync(dst);
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(root, { recursive: true, force: true });
+});
 
 function placed(id: number, bytes: string, xmp = ''): PlacedPhoto {
     const sourcePath = path.join(src, `P${id}.NEF`);
@@ -165,5 +170,44 @@ describe('runFleetPlan', () => {
         const r = await run(emptyPlan({ copies }), manifestOf());
         expect(r.stoppedEarly).toBe(true);
         expect(r.errors.length).toBeLessThan(50);
+    });
+
+    describe('content check', () => {
+        const sha256 = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
+        const onDrive = () => fs.readdirSync(path.join(dst, 'Z8'));
+
+        it('keeps no copy and no manifest row when the copy differs from the original, and names it', async () => {
+            corruptCopies(Infinity);
+            const manifest = manifestOf();
+            const r = await run(emptyPlan({ copies: [{ placed: placed(1, 'new-photo'), evict: [] }] }), manifest);
+            expect(r.copied).toBe(0);
+            expect(r.errors).toEqual([`${path.join('Z8', 'P1.NEF')}: the copy did not match the original twice`]);
+            expect(onDrive()).toEqual([]);
+            expect(manifest.images).toEqual([]);
+        });
+
+        it('records the content hash when a second copy matches', async () => {
+            corruptCopies(1);
+            const manifest = manifestOf();
+            const r = await run(emptyPlan({ copies: [{ placed: placed(1, 'new-photo'), evict: [] }] }), manifest);
+            expect(r).toMatchObject({ copied: 1, errors: [] });
+            expect(manifest.images).toMatchObject([{ id: 1, hash: 'h1', sha256: sha256('new-photo') }]);
+        });
+
+        it('counts mismatches toward the stop after repeated failures', async () => {
+            corruptCopies(Infinity);
+            const copies = Array.from({ length: 50 }, (_, i) => ({ placed: placed(i + 1, 'x'), evict: [] }));
+            const r = await run(emptyPlan({ copies }), manifestOf());
+            expect(r.stoppedEarly).toBe(true);
+            expect(r.errors.length).toBeLessThan(50);
+        });
+
+        it('checks sidecars too, and keeps the photo when only its sidecar differs', async () => {
+            corruptCopies(Infinity, (dest) => dest.endsWith('.xmp.part'));
+            const r = await run(emptyPlan({ copies: [{ placed: placed(1, 'new-photo', '<xmp/>'), evict: [] }] }), manifestOf());
+            expect(r.copied).toBe(1);
+            expect(r.warnings[0]).toContain('did not match the original');
+            expect(onDrive()).toEqual(['P1.NEF']);
+        });
     });
 });
