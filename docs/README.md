@@ -67,7 +67,7 @@ See [WIKI_SCHEMA.md](WIKI_SCHEMA.md) for the canonical field rules and maintenan
 - [features/implemented/11-keepone-review.md](features/implemented/11-keepone-review.md) - read-only, library-wide review of keep-one proposals from a study export.
 - [features/implemented/07-grid-delete-state-sync.md](features/implemented/07-grid-delete-state-sync.md) - optimistic grid row removal after ImageViewer delete (Stacks mode fix).
 - [features/planned/README.md](features/planned/README.md) - planned desktop work.
-- [specs/gpui-viewer-spike/spec.md](specs/gpui-viewer-spike/spec.md) - read-only GPUI viewer spike, measured against Electron ([tasks](specs/gpui-viewer-spike/tasks.md)).
+- [specs/gpui-viewer-spike/spec.md](specs/gpui-viewer-spike/spec.md) - pointer: the read-only GPUI viewer spike moved to a separate private repository on 2026-12-18.
 
 ## Guides
 
