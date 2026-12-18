@@ -11,7 +11,7 @@
     "dev:web": "concurrently --kill-others-on-fail -n server,vite \"npm run server\" \"vite\"",
     "vite:only": "vite",
     "dev:electron": "wait-on http://localhost:5173 && tsc -p electron/tsconfig.json && cross-env ELECTRON_IS_DEV=1 electron .",
-    "build": "tsc -p electron/tsconfig.json && tsc -b && vite build && electron-packager . --overwrite --platform=win32 --arch=x64 --out=release-builds --prune=true --ignore=\"^/native($|/)\"",
+    "build": "tsc -p electron/tsconfig.json && tsc -b && vite build && electron-packager . --overwrite --platform=win32 --arch=x64 --out=release-builds --prune=true",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p electron/tsconfig.json --noEmit && tsc -p tests/e2e/tsconfig.json --noEmit",
     "build:app": "tsc -p electron/tsconfig.json && vite build",
