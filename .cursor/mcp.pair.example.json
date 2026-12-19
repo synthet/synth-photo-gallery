@@ -4,12 +4,12 @@
     "is-be-mcp": {
       "command": "node",
       "args": ["mcp-server/dist/compactIndex.js"],
-      "cwd": "${workspaceFolder:image-scoring-pipeline}"
+      "cwd": "${workspaceFolder:synth-photo-engine}"
     },
     "driftara": {
       "command": "node",
       "args": ["mcp-server/dist/driftara.js"],
-      "cwd": "${workspaceFolder:image-scoring-gallery}"
+      "cwd": "${workspaceFolder:synth-photo-gallery}"
     },
     "is-be-live": {
       "_comment": "Optional — WebUI running only",
