@@ -394,6 +394,8 @@ export interface BackupManifestEntry {
     xmpSize?: number;
     /** Version 2: modification time (ms) of the library sidecar that was copied. */
     xmpMtime?: number;
+    /** SHA-256 of the photo's bytes, checked against the original when this run copied it. */
+    sha256?: string;
 }
 
 export interface BackupManifest {

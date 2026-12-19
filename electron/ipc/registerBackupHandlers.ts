@@ -4,7 +4,7 @@ import { app } from 'electron';
 import type { BrowserWindow, IpcMain } from 'electron';
 import { getConfigPath, loadAppConfig } from '../config';
 import { resolveConfigPath } from '../e2eHooks';
-import { copyFileAtomic } from '../atomicCopy';
+import { copyFileVerified } from '../atomicCopy';
 import { buildBackupPlan, buildFleetPhotos } from '../backupPipeline';
 import {
     fleetPlanCsv,
@@ -1208,7 +1208,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
 
                         if (!p.skipCopy) {
                             const stats = await fs.promises.stat(p.sourcePath);
-                            await copyFileAtomic(p.sourcePath, destPath);
+                            const sha256 = await copyFileVerified(p.sourcePath, destPath);
 
                             const item: BackupManifestEntry = {
                                 id: img.id,
@@ -1216,6 +1216,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                                 score: img.composite_score || 0,
                                 size: stats.size,
                                 hash: img.image_hash || '',
+                                sha256,
                             };
                             const manifestIdx = manifestIndexByKey.get(relKey);
                             if (manifestIdx !== undefined) {
@@ -1233,7 +1234,7 @@ export function registerBackupHandlers(deps: BackupHandlersDeps): void {
                         if (p.sourceXmpSize > 0 && !p.skipCopyXmp) {
                             const srcXmp = xmpSidecarPath(p.sourcePath);
                             const dstXmp = xmpSidecarPath(destPath);
-                            await fs.promises.copyFile(srcXmp, dstXmp).catch((e) => {
+                            await copyFileVerified(srcXmp, dstXmp).catch((e) => {
                                 console.warn(`[Backup] Could not copy sidecar ${srcXmp}: ${e}`);
                             });
                         }
