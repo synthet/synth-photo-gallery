@@ -20,8 +20,16 @@ const MEDIA_MISSING_LOG_MAX = 12;
 
 export function registerMediaScheme(): void {
     protocol.registerSchemesAsPrivileged([
-        { scheme: 'media', privileges: { secure: true, supportFetchAPI: true, standard: true, bypassCSP: true } },
+        // Since Electron 40.9.3 the page can fetch media:// only with corsEnabled and the header below.
+        { scheme: 'media', privileges: { secure: true, supportFetchAPI: true, standard: true, bypassCSP: true, corsEnabled: true } },
     ]);
+}
+
+/** Lets the page read the response: it is loaded from file:// or the dev server, never from media://. */
+function withCorsHeader(response: Response): Response {
+    const headers = new Headers(response.headers);
+    headers.set('Access-Control-Allow-Origin', '*');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Whether a file belongs to the gallery: the check media:// uses, shared with file operations. */
@@ -43,7 +51,7 @@ export function registerMediaProtocol(deps: MediaProtocolDeps): void {
     const projectRoot = path.resolve(electronDirname, '..');
     const isAllowedMediaFile = createGalleryMediaAccess(deps);
 
-    protocol.handle('media', async (request) => {
+    const serveMedia = async (request: Request): Promise<Response> => {
         if (debugGalleryMedia()) {
             console.log('[Main] Media request:', request.url);
         }
@@ -121,5 +129,7 @@ export function registerMediaProtocol(deps: MediaProtocolDeps): void {
             console.error('[Main] Invalid media path:', request.url, e);
             return new Response('Invalid path', { status: 400 });
         }
-    });
+    };
+
+    protocol.handle('media', async (request) => withCorsHeader(await serveMedia(request)));
 }
