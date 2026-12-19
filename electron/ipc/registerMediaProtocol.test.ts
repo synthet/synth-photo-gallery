@@ -1,6 +1,3 @@
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Handler = (request: Request) => Promise<Response>;
@@ -17,24 +14,20 @@ vi.mock('../db', () => ({ isLibraryFolder, findImageByFilePath: vi.fn(async () =
 import { registerMediaProtocol, registerMediaScheme } from './registerMediaProtocol';
 
 describe('media:// can be fetched by the page (Electron 40.9.3 and later)', () => {
-    let dir: string;
-
     beforeEach(() => {
         vi.clearAllMocks();
-        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'media-protocol-'));
-        fs.writeFileSync(path.join(dir, 'a.jpg'), 'jpeg');
         netFetch.mockImplementation(async () => new Response('jpeg', { headers: { 'Content-Type': 'image/jpeg' } }));
         vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     });
     afterEach(() => {
         vi.restoreAllMocks();
-        fs.rmSync(dir, { recursive: true, force: true });
     });
 
-    const request = (file: string) => {
-        registerMediaProtocol({ electronDirname: path.join(dir, 'dist-electron'), config: {} as never });
+    // Absolute on Windows and Linux alike, and outside every thumbnail folder.
+    const requestPhoto = () => {
+        registerMediaProtocol({ electronDirname: '/app/dist-electron', config: {} as never });
         const handler = protocol.handle.mock.calls[0][1] as Handler;
-        return handler(new Request(`media://${file.replace(/\\/g, '/').replace(/^\//, '').replace(':', '')}`));
+        return handler(new Request('media:///mnt/photos/a.jpg'));
     };
 
     it('registers the scheme with corsEnabled', () => {
@@ -46,7 +39,7 @@ describe('media:// can be fetched by the page (Electron 40.9.3 and later)', () =
 
     it('serves an image in a library folder with a CORS header and its own headers', async () => {
         isLibraryFolder.mockResolvedValue(true);
-        const res = await request(path.join(dir, 'a.jpg'));
+        const res = await requestPhoto();
         expect(res.status).toBe(200);
         expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
         expect(res.headers.get('Content-Type')).toBe('image/jpeg');
@@ -55,7 +48,7 @@ describe('media:// can be fetched by the page (Electron 40.9.3 and later)', () =
 
     it('still refuses an image outside the gallery folders', async () => {
         isLibraryFolder.mockResolvedValue(false);
-        const res = await request(path.join(dir, 'a.jpg'));
+        const res = await requestPhoto();
         expect(res.status).toBe(403);
         expect(netFetch).not.toHaveBeenCalled();
     });
