@@ -34,13 +34,13 @@ Cross-repo contract (envelopes, naming): backend [MCP_SEARCH_DISPATCH.md](https:
     "is-ui-mcp": {
       "command": "node",
       "args": ["mcp-server/dist/compactIndex.js"],
-      "cwd": "${workspaceFolder:image-scoring-gallery}"
+      "cwd": "${workspaceFolder:synth-photo-gallery}"
     }
   }
 }
 ```
 
-In a multi-root workspace, folder names must match `image-scoring-pipeline.code-workspace` (see backend setup guide).
+In a multi-root workspace, folder names must match `image-scoring-backend.code-workspace` (see backend setup guide).
 
 ## Live / CDP actions
 
