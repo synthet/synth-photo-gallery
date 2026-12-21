@@ -1,5 +1,5 @@
 {
-  "_comment": "Copy to .cursor/mcp.json (gitignored). Uses workspaceFolder:image-scoring-gallery for multi-root workspaces. Build: cd mcp-server && npm install && npm run build. One server, driftara (search -> resolve -> execute); see docs/technical/DRIFTARA_MCP.md. The old is-ui-* keys still start but are deprecated.",
+  "_comment": "Copy to .cursor/mcp.json (gitignored). Uses workspaceFolder:synth-photo-gallery for multi-root workspaces. Build: cd mcp-server && npm install && npm run build. One server, driftara (search -> resolve -> execute); see docs/technical/DRIFTARA_MCP.md. The old is-ui-* keys still start but are deprecated.",
   "_comment_fff": "Optional fff file search \u2014 project-level only (needs repo cwd). Install: irm https://raw.githubusercontent.com/dmtrKovalenko/fff/main/install-mcp.ps1 | iex. See AGENTS.md \u00a7 fff.",
   "mcpServers": {
     "driftara": {
@@ -7,7 +7,7 @@
       "args": [
         "mcp-server/dist/driftara.js"
       ],
-      "cwd": "${workspaceFolder:image-scoring-gallery}"
+      "cwd": "${workspaceFolder:synth-photo-gallery}"
     },
     "llmwiki-ro-core": {
       "_comment": "Shared evidence-bound LLM Wiki (read/search). Skill: .cursor/skills/llm-wiki/SKILL.md. Root: D:/Projects/synthet-llm-wiki",
@@ -25,9 +25,9 @@
     "fff-gallery": {
       "command": "fff-mcp",
       "args": [
-        "${workspaceFolder:image-scoring-gallery}"
+        "${workspaceFolder:synth-photo-gallery}"
       ],
-      "cwd": "${workspaceFolder:image-scoring-gallery}"
+      "cwd": "${workspaceFolder:synth-photo-gallery}"
     }
   },
   "_graphify_gallery_example": {
@@ -37,7 +37,7 @@
       "args": [
         "graphify-out/graph.json"
       ],
-      "cwd": "${workspaceFolder:image-scoring-gallery}"
+      "cwd": "${workspaceFolder:synth-photo-gallery}"
     }
   }
 }
