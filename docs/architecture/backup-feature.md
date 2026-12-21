@@ -4,7 +4,7 @@ title: "Backup feature specification (Gallery)"
 description: "Canonical specification for the Backup feature in image-scoring-gallery (Electron main process, DB layer, preload, BackupModal). File references are repo-relative."
 resource: "docs/architecture/backup-feature.md"
 tags: ["architecture", "gallery-docs"]
-timestamp: 2026-12-16T03:40:00Z
+timestamp: 2026-12-18T01:30:00Z
 ---
 
 # Backup feature specification (Gallery)
@@ -69,7 +69,7 @@ Use **`minScore: 0.7`** for a curated export; **`0` or `0.5`** for broader archi
 7. Plan paths `camera/lens/year/date/basename`; skip unresolved `_unknown_camera` / `_unknown_lens`.
 8. **`syncStaleBackupEntries`** — remove manifest rows not in the current plan; **unlink files only when `pruneStaleFiles: true`**. Prebuild entries (`id: 0`) are never unlinked unless the user confirms a mass delete. Then prune empty dirs left by deletes.
 9. **`selectPlanProportional`** with `reserveFraction` + `diversityLambda`. Optional **`rotateLowScores`** may evict residents (never `id: 0`) for higher-scoring drops after confirmation gates.
-10. Copy files + XMP sidecars; **checkpoint manifest every 250 copies** (+ `finally`); write atomically (temp + `fsync` + `.bak` only on first write of the run).
+10. Copy files + XMP sidecars, each checked by content (see [Content check of new copies](#content-check-of-new-copies)); **checkpoint manifest every 250 copies** (+ `finally`); write atomically (temp + `fsync` + `.bak` only on first write of the run).
 
 > **Selection note:** curated picks (`is_pick`) bypass the score floor when `includeCurated` is true and are never dropped by stack/cluster near-dupe selection in favor of a higher-scoring non-pick.
 
@@ -248,6 +248,31 @@ drives that take a slice before the one that holds the most backfill.
 The preview builds the full plan and returns it as `BackupPreviewInfo.fleetPlan` (copies, removals, kept,
 no room). `BackupResult` reports `rotatedOut` (removed to make room), `changedKept` and
 `distribution`.
+
+---
+
+## Content check of new copies
+
+Both the standalone run and a numbered-drive run copy each photo and each XMP sidecar with
+[`copyFileVerified`](../../electron/atomicCopy.ts): the file is copied to `<name>.part`, then the original
+and the `.part` are both read and their SHA-256 compared. Only a match is renamed to its final name and
+given a manifest row, which records the hash as `images[].sha256`.
+
+- **A mismatch** is copied once more from the original. A second mismatch is an error naming the file; the
+  photo gets no manifest row and nothing is left on the drive. In a numbered-drive run it counts toward the
+  stop after 20 failures in a row.
+- **A sidecar** that doesn't match is reported as a warning; the photo is kept.
+- **A failed or interrupted check** leaves no `.part`, and a `.part` is never treated as a finished copy.
+
+What it does not cover:
+
+- The copy is read back through the Windows file cache, so the check catches damage on the way to the drive
+  (memory, USB cable, driver), not a write the drive loses after accepting it.
+- Photos already on a drive are not re-read: **Verify destination** still compares paths only, and a photo
+  found on the drive at the right size is trusted as before. Re-checking those is a separate feature.
+- Import and export copies are not checked.
+- `images[].sha256` is a hash of the file's bytes. The library's `image_hash` (`images[].hash`) is not
+  confirmed to be one, so the two are never compared.
 
 ---
 
