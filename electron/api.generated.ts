@@ -4388,7 +4388,7 @@ export interface components {
             limit?: number | null;
             /**
              * Dry Run
-             * @description Whether to simulate changes.
+             * @description Whether to simulate changes. If omitted, prune_missing simulates and every other action applies its changes.
              * @default false
              */
             dry_run: boolean;
