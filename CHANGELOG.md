@@ -9,6 +9,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 - **Review evidence and crop preview**: The photo viewer has a collapsed "Review evidence and crop" panel. It shows the focus measured inside and outside the subject, score differences from the previous photo in the view, and a 1:1, 4:5 or 16:9 crop around the subject. The score breakdown appears once the backend sends one. It only previews; nothing is written. The crop is hidden when the preview has a different shape from the thumbnail the evidence was measured on.
 
 ### Changed
+- **App icon**: the window, installer and favicon now show three photo tiles instead of the D.
 - **Start Backup says why it is off**: While the button is disabled, the Backup window shows the reason and how many photos it has found on the drive. After you save new drive settings, the old plan is no longer shown.
 
 ### Fixed
