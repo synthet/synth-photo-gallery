@@ -2,7 +2,7 @@
 /**
  * driftara — single entry point for Driftara Gallery (image-scoring-gallery).
  *
- *   node dist/driftara.js            stdio MCP server: search, resolve, execute
+ *   node dist/driftara.js            stdio MCP server: search, resolve, execute (HTTP behind a gateway: sharedHttpServer.ts)
  *   node dist/driftara.js search ... CLI over the same catalog
  *
  * ipc.* actions are forwarded to the live server inside the running gallery app (gallery-mcp.lock).
@@ -16,7 +16,8 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CliUsageError, formatResult, parseCliArgs, USAGE } from "./driftara/cli.js";
 import { DRIFTARA_VERSION, DriftaraService, type DriftaraRuntime } from "./driftara/service.js";
 import { callDriftaraTool, createDriftaraServer } from "./createDriftaraServer.js";
-import { DRIFTARA } from "./names.js";
+import { DRIFTARA, SHARED_DRIFTARA } from "./names.js";
+import { readSharedHttpSettings, startSharedHttpServer } from "./sharedHttpServer.js";
 import { callLiveExecute } from "./utils/liveClient.js";
 
 /** stdio / CLI runtime: no Electron hooks, so ipc.* goes to the live server. */
@@ -25,6 +26,14 @@ export function stdioRuntime(): DriftaraRuntime {
 }
 
 export async function runMcpServer(serverName: string = DRIFTARA): Promise<void> {
+    const http = readSharedHttpSettings();
+    if (http) {
+        // The service keeps nothing of a client, and building its search index for each request would be slow.
+        const service = new DriftaraService(stdioRuntime());
+        await startSharedHttpServer(http, () => createDriftaraServer({ serverName: SHARED_DRIFTARA, service }).server);
+        console.error(`${SHARED_DRIFTARA} MCP v${DRIFTARA_VERSION} on port ${http.port}`);
+        return;
+    }
     const { server, toolDefs } = createDriftaraServer({ serverName, runtime: stdioRuntime() });
     const transport = new StdioServerTransport();
     await server.connect(transport);
@@ -50,6 +59,10 @@ export async function runCli(argv: string[]): Promise<number> {
     }
     if (cmd.command === "help") {
         process.stdout.write(USAGE);
+        return 0;
+    }
+    if (cmd.command === "version") {
+        process.stdout.write(`${DRIFTARA_VERSION}\n`);
         return 0;
     }
     if (cmd.command === "mcp") {

@@ -138,9 +138,9 @@ function toolResult(payload: Record<string, unknown>) {
 }
 
 export function createDriftaraServer(
-    options: { serverName?: string; runtime?: DriftaraRuntime } = {},
+    options: { serverName?: string; runtime?: DriftaraRuntime; service?: DriftaraService } = {},
 ): { server: Server; toolDefs: ToolDef[]; service: DriftaraService } {
-    const service = new DriftaraService(options.runtime ?? {});
+    const service = options.service ?? new DriftaraService(options.runtime ?? {});
     const toolDefs = listToolDefs();
     const server = new Server({ name: options.serverName ?? DRIFTARA, version: DRIFTARA_VERSION }, { capabilities: { tools: {} } });
 

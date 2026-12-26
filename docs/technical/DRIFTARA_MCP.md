@@ -4,7 +4,7 @@ title: "driftara — single MCP + CLI entry point"
 description: "Contract for driftara, the gallery's one MCP server and CLI: three tools (search, resolve, execute) over one catalog of local probes, every Electron IPC channel, renderer CDP automation and backend connection probes, with tiered write confirmation."
 resource: "docs/technical/DRIFTARA_MCP.md"
 tags: ["gallery-docs", "technical", "mcp", "agents", "cli"]
-timestamp: 2026-11-02T00:00:00Z
+timestamp: 2026-12-26T00:00:00Z
 okf_version: 0.1
 ---
 
@@ -128,6 +128,21 @@ Use one key, `driftara`. The templates are [`.mcp.json.example`](../../.mcp.json
 
 Build once: `cd mcp-server && npm install && npm run build`.
 
+### One shared server behind a local gateway
+
+A client normally starts its own driftara over stdio, and that stays the default. A gateway on the same PC can instead start one driftara for all clients. [`mcp-gateway.json`](../../mcp-gateway.json) describes how. The shared server is called `synth-photo-gallery-mcp`.
+
+| Variable | Meaning |
+|---|---|
+| `SYNTH_PHOTO_GALLERY_MCP_TRANSPORT` | `http` turns the HTTP mode on, `stdio` is the default |
+| `SYNTH_PHOTO_GALLERY_MCP_PORT` | the port, required |
+| `SYNTH_PHOTO_GALLERY_MCP_TOKEN` | the bearer, required. The gateway makes it; never write it into a settings file |
+| `SYNTH_PHOTO_GALLERY_MCP_HOST` | only `127.0.0.1` is allowed |
+
+- **Requests.** It serves `POST /mcp` with the bearer, and `GET /healthCheck` without it. A wrong `Host` gets 421, any `Origin` 403 and a wrong bearer 401. It keeps no sessions, so clients can't see each other's calls.
+- **Which checkout.** driftara finds the live server through `gallery-mcp.lock` next to its own code. Start the shared server from the checkout that the gallery app runs from, or set `GALLERY_LIVE_MCP_SSE_URL`.
+- **Destructive actions.** The manifest doesn't pass `DRIFTARA_ALLOW_ELEVATED` on. Forwarded `ipc.*` and `live.*` actions follow the setting of the app, as with stdio.
+
 ### The live server (in-app)
 
 `ipc.*` and `live.*` actions need the gallery running with its live SSE server:
@@ -149,6 +164,7 @@ driftara resolve ACTION_ID
 driftara exec ACTION_ID [--args JSON | --args-file PATH] [--dry-run] [--confirm] [--token T] [--request-id ID]
 driftara list [--source S] [--category C] [--tier T]
 driftara status                     # catalog counts, backend and live-server reachability
+driftara --version
 ```
 
 `--json` prints raw envelopes. Exit codes: 0 success, 1 action error (including `live_unavailable`), 2 usage error, or `dist/` not built.

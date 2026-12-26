@@ -2,7 +2,7 @@
 import fs from "node:fs";
 
 export interface CliCommand {
-    command: "mcp" | "search" | "resolve" | "exec" | "list" | "status" | "help";
+    command: "mcp" | "search" | "resolve" | "exec" | "list" | "status" | "help" | "version";
     tool?: string;
     args: Record<string, unknown>;
     json: boolean;
@@ -17,6 +17,7 @@ Usage:
   driftara exec <action_id> [--args JSON | --args-file PATH] [--dry-run] [--confirm] [--token T] [--request-id ID]
   driftara list [--source S] [--category C] [--tier T]
   driftara status
+  driftara --version
 Flags: --json prints raw envelopes. Sources: local|ipc|cdp|api|system. Tiers: read|write|destructive.
 Exit codes: 0 success, 1 action error, 2 usage error. Backend REST/SQL actions: use vexlum.
 `;
@@ -58,6 +59,9 @@ export function parseCliArgs(argv: string[], readFile: (p: string) => string = (
     }
     if (head === "help" || head === "--help" || head === "-h") {
         return { command: "help", args: {}, json };
+    }
+    if (head === "--version") {
+        return { command: "version", args: {}, json };
     }
 
     const positional: string[] = [];

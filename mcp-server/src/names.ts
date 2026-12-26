@@ -14,6 +14,9 @@ export const UI_CARD = "ui_card";
 /** The single gallery MCP server and CLI (search -> resolve -> execute). The is-ui-* names are deprecated shims. */
 export const DRIFTARA = "driftara";
 
+/** The name of driftara as a server that all clients of one user share. */
+export const SHARED_DRIFTARA = "synth-photo-gallery-mcp";
+
 export const SEARCH = "search";
 export const RESOLVE = "resolve";
 export const EXECUTE = "execute";
