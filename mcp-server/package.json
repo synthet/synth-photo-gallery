@@ -10,7 +10,7 @@
     "type": "module",
     "scripts": {
         "build": "tsc",
-        "test:unit": "npm run build && node --test dist/names.test.js dist/dispatch.test.js dist/proxyDispatch.test.js dist/liveClient.test.js dist/driftara/policy.test.js dist/driftara/catalog.test.js dist/driftara/service.test.js dist/driftara/cli.test.js dist/driftaraLive.test.js",
+        "test:unit": "npm run build && node --test dist/names.test.js dist/dispatch.test.js dist/proxyDispatch.test.js dist/liveClient.test.js dist/driftara/policy.test.js dist/driftara/catalog.test.js dist/driftara/service.test.js dist/driftara/cli.test.js dist/driftaraLive.test.js dist/sharedHttpServer.test.js",
         "build:registry": "npm run build && node scripts/build_action_registry.mjs",
         "build:driftara-catalog": "node scripts/build_driftara_catalog.mjs",
         "check:driftara-catalog": "node scripts/build_driftara_catalog.mjs --check && node scripts/build_driftara_catalog.mjs --check-doc",

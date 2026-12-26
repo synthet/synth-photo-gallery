@@ -5,6 +5,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 ## [Unreleased]
 
 ### Added
+- **One driftara for all MCP clients**: driftara can run as a local HTTP server (`synth-photo-gallery-mcp`) that a gateway on the same PC starts once and all clients share. Without the new settings nothing changes: each client still starts its own copy. `driftara --version` prints the version.
 - **Backup checks each copy**: Every photo and sidecar a backup copies is read back and compared with its original before it gets its final name and its place in the manifest. A copy that differs is made once more; if it differs again, the photo is reported by name and nothing is left on the drive.
 - **Review evidence and crop preview**: The photo viewer has a collapsed "Review evidence and crop" panel. It shows the focus measured inside and outside the subject, score differences from the previous photo in the view, and a 1:1, 4:5 or 16:9 crop around the subject. The score breakdown appears once the backend sends one. It only previews; nothing is written. The crop is hidden when the preview has a different shape from the thumbnail the evidence was measured on.
 

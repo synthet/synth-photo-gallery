@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "key": "synth-photo-gallery-mcp",
+  "mode": "shared",
+  "start": [
+    "node",
+    "{folder}/mcp-server/dist/driftara.js"
+  ],
+  "versionArgs": [
+    "{folder}/mcp-server/dist/driftara.js",
+    "--version"
+  ],
+  "envPrefix": "SYNTH_PHOTO_GALLERY_MCP",
+  "path": "/mcp",
+  "envPass": [
+    "DRIFTARA_LIVE_TIMEOUT_MS",
+    "GALLERY_LIVE_MCP_SSE_URL",
+    "GALLERY_MCP_TOKEN",
+    "ELECTRON_CDP_URL",
+    "ELECTRON_REMOTE_DEBUGGING_PORT",
+    "ELECTRON_CDP_PORT"
+  ]
+}
