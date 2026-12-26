@@ -57,8 +57,8 @@ export async function startSharedHttpServer(settings: SharedHttpSettings, build:
             res.writeHead(answer[0], { "Content-Type": "text/plain" }).end(answer[1]);
             return;
         }
-        const server = build();
         try {
+            const server = build();
             const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
             res.on("close", () => void server.close().catch(() => undefined));
             await server.connect(transport);
