@@ -51,12 +51,11 @@ export function CustomMetadataPanel({ imageId }: { imageId: number }) {
 }
 
 function Panel({ imageId }: { imageId: number }) {
-    const { draft, notice, saving = false } = useMetadataDraftStore((s) => s.editing[imageId]) ?? NOT_EDITING;
+    const { draft, notice, saving = false, deleting = false } = useMetadataDraftStore((s) => s.editing[imageId]) ?? NOT_EDITING;
     const update = useMetadataDraftStore((s) => s.update);
     const [open, setOpen] = useState(draft !== undefined);
     const [entries, setEntries] = useState<MetadataEntry[]>();
     const [loadError, setLoadError] = useState<string>();
-    const [deleting, setDeleting] = useState(false);
     const unavailable = useBackendUnavailable();
     const reconnectCount = useBackendStatusStore((s) => s.reconnectCount);
     const busy = saving || deleting;
@@ -120,7 +119,7 @@ function Panel({ imageId }: { imageId: number }) {
         const report = (text: string | undefined) => {
             if (!useMetadataDraftStore.getState().editing[imageId]?.draft) update(imageId, { notice: text });
         };
-        setDeleting(true);
+        update(imageId, { deleting: true });
         try {
             await bridge.api.deleteMetadataEntry(entry.id, entry.updated_at);
             report(undefined);
@@ -128,7 +127,7 @@ function Panel({ imageId }: { imageId: number }) {
             const { status, message } = parseBackendError(error);
             report(status === 409 ? 'Not deleted: this entry was changed in the meantime.' : message);
         }
-        setDeleting(false);
+        update(imageId, { deleting: false });
     };
 
     const shown = entries ?? [];

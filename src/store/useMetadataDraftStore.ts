@@ -14,6 +14,7 @@ export interface MetadataEditing {
     draft?: MetadataDraft;
     notice?: string;
     saving?: boolean;
+    deleting?: boolean;
 }
 
 interface MetadataDraftStore {
@@ -22,7 +23,7 @@ interface MetadataDraftStore {
 }
 
 /**
- * What the user is writing, per photo. Kept outside the panel, so that text, warning and a running save stay
+ * What the user is writing, per photo. Kept outside the panel, so that text, warning and a running save or delete stay
  * together when the user steps to another photo and back: the warning must never get lost before an overwrite.
  */
 export const useMetadataDraftStore = create<MetadataDraftStore>((set) => ({

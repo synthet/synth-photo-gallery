@@ -236,6 +236,22 @@ describe('CustomMetadataPanel', () => {
         expect(screen.getByRole('alert').textContent).toBe('changed');
     });
 
+    it('drops the entry from the list when its delete ends after a step away and back', async () => {
+        let answer: (value: Record<string, unknown>) => void = () => {};
+        stored = [entry(1)];
+        api.deleteMetadataEntry.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        const view = show();
+        await click('Delete…');
+        await click('Delete text');
+        away(view);
+        goTo(view, imageId);
+        if (!screen.queryByRole('button', { name: 'Add note' })) fireEvent.click(screen.getByText(/^Custom metadata/));
+        stored = [];
+        answer({});
+        await screen.findByText('No notes, descriptions or model output for this photo.');
+        expect(screen.queryByText('text 1')).toBeNull();
+    });
+
     it('says so when an entry was not deleted', async () => {
         stored = [entry(1)];
         api.deleteMetadataEntry.mockRejectedValueOnce(

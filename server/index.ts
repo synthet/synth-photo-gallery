@@ -395,12 +395,11 @@ export function createServerApp(deps: ServerDeps) {
     // ── Backend proxy: /gallery-api/backend/* → Python /api/* ─────────────────
 
     router.all('/backend/*path', wrap(async (req, res) => {
-        const suffix = (req.params as Record<string, string>).path ?? '';
-        const targetUrl = new URL(`/api/${suffix}`, backendBaseUrl);
-
-        for (const [k, v] of Object.entries(req.query)) {
-            if (v !== undefined) targetUrl.searchParams.append(k, String(v));
-        }
+        // Express 5 gives a wildcard as an array of decoded segments.
+        const segments = (req.params as unknown as { path: string[] }).path;
+        const targetUrl = new URL(`/api/${segments.map(encodeURIComponent).join('/')}`, backendBaseUrl);
+        // As it came, so that a repeated parameter stays repeated.
+        targetUrl.search = new URL(req.originalUrl, backendBaseUrl).search;
 
         const fetchOptions: RequestInit = {
             method: req.method,
