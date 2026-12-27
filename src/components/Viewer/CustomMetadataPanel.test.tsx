@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MetadataEntry } from '../../../electron/metadataTypes';
 import { bridge } from '../../bridge';
 import { useBackendStatusStore } from '../../store/useBackendStatusStore';
+import { useMetadataDraftStore } from '../../store/useMetadataDraftStore';
 import { CustomMetadataPanel } from './CustomMetadataPanel';
 
 vi.mock('../../bridge', () => ({
@@ -218,6 +219,31 @@ describe('CustomMetadataPanel', () => {
         expect(box().value).toBe('mine');
         await click('Save');
         await waitFor(() => expect(api.updateMetadataEntry).toHaveBeenCalledWith(4, 'mine', T2));
+    });
+
+    it('keeps a conflict warning when a slow delete ends', async () => {
+        let answer: (value: Record<string, unknown>) => void = () => {};
+        stored = [entry(1)];
+        api.deleteMetadataEntry.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+        show();
+        await click('Delete…');
+        await click('Delete text');
+        expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true);
+        useMetadataDraftStore.getState().update(imageId, { draft: { kind: 'note', text: 'mine' }, notice: 'changed' });
+        stored = [];
+        answer({});
+        await waitFor(() => expect(screen.queryByText('text 1')).toBeNull());
+        expect(screen.getByRole('alert').textContent).toBe('changed');
+    });
+
+    it('says so when an entry was not deleted', async () => {
+        stored = [entry(1)];
+        api.deleteMetadataEntry.mockRejectedValueOnce(
+            new Error('API DELETE /api/metadata/1 returned HTTP 409: {"detail":"changed"}'));
+        show();
+        await click('Delete…');
+        await click('Delete text');
+        expect((await screen.findByRole('alert')).textContent).toContain('Not deleted');
     });
 
     it('shows model text as plain text, read-only, and loads its JSON when opened', async () => {

@@ -116,15 +116,17 @@ function Panel({ imageId }: { imageId: number }) {
     };
 
     const remove = async (entry: MetadataEntry) => {
+        // A conflict warning of a draft that was opened meanwhile must stay.
+        const report = (text: string | undefined) => {
+            if (!useMetadataDraftStore.getState().editing[imageId]?.draft) update(imageId, { notice: text });
+        };
         setDeleting(true);
         try {
             await bridge.api.deleteMetadataEntry(entry.id, entry.updated_at);
-            update(imageId, { notice: undefined });
+            report(undefined);
         } catch (error) {
             const { status, message } = parseBackendError(error);
-            update(imageId, {
-                notice: status === 409 ? 'Not deleted: this entry was changed in the meantime.' : message,
-            });
+            report(status === 409 ? 'Not deleted: this entry was changed in the meantime.' : message);
         }
         setDeleting(false);
     };
@@ -170,9 +172,9 @@ function Panel({ imageId }: { imageId: number }) {
                 {draft && !shown.some((e) => e.id === draft.id) && editor}
                 {!draft && entries && !unavailable && !loadError && (
                     <div className={styles.actions}>
-                        <button type="button" onClick={() => start({ kind: 'note', text: '' })}>Add note</button>
+                        <button type="button" disabled={busy} onClick={() => start({ kind: 'note', text: '' })}>Add note</button>
                         {!hasDescription && (
-                            <button type="button" onClick={() => start({ kind: 'description', text: '' })}>
+                            <button type="button" disabled={busy} onClick={() => start({ kind: 'description', text: '' })}>
                                 Add description
                             </button>
                         )}
