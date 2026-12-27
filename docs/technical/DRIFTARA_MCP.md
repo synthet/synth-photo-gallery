@@ -140,6 +140,7 @@ A client normally starts its own driftara over stdio, and that stays the default
 | `SYNTH_PHOTO_GALLERY_MCP_HOST` | only `127.0.0.1` is allowed |
 
 - **Requests.** It serves `POST /mcp` with the bearer, and `/healthCheck` without it. A wrong `Host` gets 421, any `Origin` 403 and a wrong bearer 401. It keeps no sessions, so clients can't see each other's calls.
+- **Icon.** `serverInfo.icons` holds one embedded 32 px PNG, also over stdio. It names no sizes, because some versions of Cursor refused a server that did.
 - **Which checkout.** driftara finds the live server through `gallery-mcp.lock` next to its own code. Start the shared server from the checkout that the gallery app runs from, or set `GALLERY_LIVE_MCP_SSE_URL`.
 - **Destructive actions.** The manifest doesn't pass `DRIFTARA_ALLOW_ELEVATED` on. So `live.cdp_evaluate`, which runs in the driftara process, is refused by the shared server. Forwarded `ipc.*` actions follow the setting of the app, as with stdio.
 
