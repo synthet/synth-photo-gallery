@@ -3,6 +3,7 @@ import type { RepresentativePreviewLoad } from './representativePreview';
 import type { KeepOneReviewResult } from './keepOneReview';
 import type { DiagnosticLayer, DiagnosticManifest } from './diagnosticTypes';
 import type { BackendConnectionState } from './backendConnection';
+import type { MetadataEntry, MetadataEntryList, UserEntryKind } from './metadataTypes';
 import type {
     ImageQueryOptions,
     ImageRow,
@@ -654,6 +655,18 @@ contextBridge.exposeInMainWorld('electron', {
             const r = await ipcRenderer.invoke('api:update-image-pick-status', imageId, pickStatus);
             return unwrapEnvelope<Record<string, unknown>>(r);
         },
+
+        // Custom metadata
+        listImageMetadata: async (imageId: number) =>
+            unwrapEnvelope<MetadataEntryList>(await ipcRenderer.invoke('api:metadata-list', imageId)),
+        getMetadataEntry: async (entryId: number) =>
+            unwrapEnvelope<MetadataEntry>(await ipcRenderer.invoke('api:metadata-get', entryId)),
+        addUserMetadata: async (imageId: number, kind: UserEntryKind, content: string) =>
+            unwrapEnvelope<MetadataEntry>(await ipcRenderer.invoke('api:metadata-add', imageId, kind, content)),
+        updateMetadataEntry: async (entryId: number, content: string, updatedAt: string) =>
+            unwrapEnvelope<MetadataEntry>(await ipcRenderer.invoke('api:metadata-update', entryId, content, updatedAt)),
+        deleteMetadataEntry: async (entryId: number, updatedAt: string) =>
+            unwrapEnvelope<Record<string, unknown>>(await ipcRenderer.invoke('api:metadata-delete', entryId, updatedAt)),
 
         // Scoring
         startScoring: async (opts: ScoringStartRequest) => {

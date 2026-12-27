@@ -42,6 +42,7 @@ import type {
 } from './apiTypes';
 import type { AppConfig } from './types';
 import type { DiagnosticLayer, DiagnosticManifest } from './diagnosticTypes';
+import { USER_ENTRY_KINDS, type MetadataEntry, type MetadataEntryList, type UserEntryKind } from './metadataTypes';
 
 const DEFAULT_TIMEOUT = 10_000;   // 10s for quick operations
 const LONG_TIMEOUT = 120_000;     // 2min for batch job starts
@@ -113,7 +114,7 @@ export class ApiService {
     // ── Generic HTTP ────────────────────────────────────────────────────────
 
     private async request<T>(
-        method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+        method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
         apiPath: string,
         options?: {
             body?: unknown;
@@ -154,7 +155,7 @@ export class ApiService {
                 signal: controller.signal,
             };
 
-            if ((method === 'POST' || method === 'PATCH') && options?.body !== undefined) {
+            if ((method === 'POST' || method === 'PUT' || method === 'PATCH') && options?.body !== undefined) {
                 fetchOptions.body = JSON.stringify(options.body);
             }
 
@@ -546,6 +547,42 @@ export class ApiService {
         return this.patch<Record<string, unknown>>(`/api/images/${imageId}`, {
             pick_status: pickStatus,
             write_sidecar: false,
+        });
+    }
+
+    // ── Custom metadata ─────────────────────────────────────────────────────
+
+    private static positiveId(value: number, name: string): number {
+        if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive integer`);
+        return value;
+    }
+
+    listImageMetadata(imageId: number) {
+        return this.get<MetadataEntryList>(`/api/images/${ApiService.positiveId(imageId, 'imageId')}/metadata`);
+    }
+
+    getMetadataEntry(entryId: number) {
+        return this.get<MetadataEntry>(`/api/metadata/${ApiService.positiveId(entryId, 'entryId')}`);
+    }
+
+    addUserMetadata(imageId: number, kind: UserEntryKind, content: string) {
+        if (!USER_ENTRY_KINDS.includes(kind)) throw new Error('kind must be note or description');
+        return this.request<MetadataEntry>('PUT', `/api/images/${ApiService.positiveId(imageId, 'imageId')}/metadata`, {
+            body: { kind, source: 'user', content },
+        });
+    }
+
+    /** `updatedAt` is the entry's last read `updated_at`; the backend answers 409 if it changed since. */
+    updateMetadataEntry(entryId: number, content: string, updatedAt: string) {
+        return this.patch<MetadataEntry>(`/api/metadata/${ApiService.positiveId(entryId, 'entryId')}`, {
+            content,
+            expected_updated_at: updatedAt,
+        });
+    }
+
+    deleteMetadataEntry(entryId: number, updatedAt: string) {
+        return this.request<Record<string, unknown>>('DELETE', `/api/metadata/${ApiService.positiveId(entryId, 'entryId')}`, {
+            params: { expected_updated_at: updatedAt },
         });
     }
 

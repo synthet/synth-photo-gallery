@@ -13,6 +13,7 @@ Chronological record of wiki maintenance activities. Newest entries first.
 
 ## 2026-12
 
+- 2026-12-27: created — [Custom metadata panel](features/implemented/12-custom-metadata-panel.md), indexed in [features/implemented/INDEX.md](features/implemented/INDEX.md). Updated — `technical/DRIFTARA_MCP.md`: five `api:metadata-*` channels (isgal-axorz).
 - 2026-12-26: updated — `technical/DRIFTARA_MCP.md`: the server sends its icon (isgal-nql07).
 - 2026-12-26: updated — `technical/DRIFTARA_MCP.md`: new section "One shared server behind a local gateway", and `driftara --version`.
 - 2026-12-18: updated — `architecture/backup-feature.md`: new section "Content check of new copies" (isgal-oq4zd).

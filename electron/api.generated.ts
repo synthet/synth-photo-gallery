@@ -2002,6 +2002,129 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/images/{image_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List custom metadata entries of an image
+         * @description Notes, descriptions, LLM and model output, vectors and EXIF/XMP dumps stored for one image. JSON fields are only returned with include_data, vectors only as their size.
+         */
+        get: operations["list_image_metadata_api_images__image_id__metadata_get"];
+        /**
+         * Create or replace a custom metadata entry of an image
+         * @description The key is kind, source, name and version. The same key replaces the whole entry, a new version is stored beside the old one. Replacing an entry with source user needs expected_updated_at, otherwise 409.
+         */
+        put: operations["put_image_metadata_api_images__image_id__metadata_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search custom metadata entries of all images
+         * @description Newest first. Content is shortened to 1,000 characters.
+         */
+        get: operations["search_metadata_api_metadata_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count custom metadata entries by kind, source and version */
+        get: operations["get_metadata_summary_api_metadata_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create or replace many custom metadata entries
+         * @description At most 500 entries, all or nothing. Entries with source user are refused.
+         */
+        post: operations["put_metadata_batch_api_metadata_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/similar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find images with similar custom vectors
+         * @description Exact cosine search within one kind, source, name and version. Give entry_id, or embedding with source. For the built-in embedding spaces use the similarity endpoints.
+         */
+        post: operations["find_similar_metadata_api_metadata_similar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/metadata/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one custom metadata entry */
+        get: operations["get_metadata_entry_api_metadata__entry_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete a custom metadata entry */
+        delete: operations["delete_metadata_entry_api_metadata__entry_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change content, data or provenance of a custom metadata entry
+         * @description Fields that are left out stay as they are. Changing an entry with source user needs expected_updated_at, otherwise 409.
+         */
+        patch: operations["patch_metadata_entry_api_metadata__entry_id__patch"];
+        trace?: never;
+    };
     "/api/analytics/scores/matrix": {
         parameters: {
             query?: never;
@@ -4418,6 +4541,311 @@ export interface components {
              * @description Scope navigator selection when relevant (queue_payload.ui_selected_scope_path).
              */
             ui_selected_scope_path?: string | null;
+        };
+        /** MetadataEntry */
+        MetadataEntry: {
+            /** Id */
+            id: number;
+            /** Image Id */
+            image_id: number;
+            /** Kind */
+            kind: string;
+            /** Source */
+            source: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+            /** Content */
+            content?: string | null;
+            /**
+             * Content Length
+             * @description Full length; a search returns only the first 1,000 characters.
+             */
+            content_length: number;
+            /** Has Data */
+            has_data: boolean;
+            /**
+             * Data
+             * @description Null in lists unless include_data is set.
+             */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Provenance
+             * @description Null in lists unless include_data is set.
+             */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
+            /** Embedding Dim */
+            embedding_dim?: number | null;
+            /**
+             * Embedding
+             * @description Only for a single entry with include_embedding.
+             */
+            embedding?: number[] | null;
+            /**
+             * File Path
+             * @description Only in a search.
+             */
+            file_path?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MetadataEntryBatchItem */
+        MetadataEntryBatchItem: {
+            /**
+             * Kind
+             * @description What it is: llm_output, model_output, embedding, description, note, exif, xmp, or another name of lowercase letters, digits and underscores.
+             */
+            kind: string;
+            /**
+             * Source
+             * @description Who made it: a model or tool name, or `user`.
+             */
+            source: string;
+            /**
+             * Name
+             * @description Tells entries apart, e.g. a prompt name. A note without a name gets a unique one.
+             * @default
+             */
+            name: string;
+            /**
+             * Version
+             * @description Model or prompt version. A new version is stored beside the old one.
+             * @default
+             */
+            version: string;
+            /**
+             * Content
+             * @description Readable text.
+             */
+            content?: string | null;
+            /**
+             * Data
+             * @description Structured result, at most 1 MB of JSON.
+             */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Provenance
+             * @description Prompt, settings, job or tool version, at most 1 MB of JSON.
+             */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Embedding
+             * @description Optional vector of any size.
+             */
+            embedding?: number[] | null;
+            /** Image Id */
+            image_id: number;
+        };
+        /** MetadataEntryBatchRequest */
+        MetadataEntryBatchRequest: {
+            /** Entries */
+            entries: components["schemas"]["MetadataEntryBatchItem"][];
+        };
+        /** MetadataEntryBatchResponse */
+        MetadataEntryBatchResponse: {
+            /**
+             * Ids
+             * @description Entry ids in the order of the request.
+             */
+            ids: number[];
+        };
+        /** MetadataEntryDeleteResponse */
+        MetadataEntryDeleteResponse: {
+            /** Deleted */
+            deleted: boolean;
+            /** Id */
+            id: number;
+        };
+        /** MetadataEntryListResponse */
+        MetadataEntryListResponse: {
+            /** Image Id */
+            image_id: number;
+            /** Entries */
+            entries: components["schemas"]["MetadataEntry"][];
+        };
+        /**
+         * MetadataEntryPatchRequest
+         * @description Fields that are left out stay as they are. JSON fields are replaced, not merged.
+         */
+        MetadataEntryPatchRequest: {
+            /** Content */
+            content?: string | null;
+            /** Data */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            /** Provenance */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Expected Updated At
+             * @description The entry's `updated_at` as last read. If the entry changed since, the answer is 409. Required to change an existing entry with source `user`.
+             */
+            expected_updated_at?: string | null;
+        };
+        /** MetadataEntryPutRequest */
+        MetadataEntryPutRequest: {
+            /**
+             * Kind
+             * @description What it is: llm_output, model_output, embedding, description, note, exif, xmp, or another name of lowercase letters, digits and underscores.
+             */
+            kind: string;
+            /**
+             * Source
+             * @description Who made it: a model or tool name, or `user`.
+             */
+            source: string;
+            /**
+             * Name
+             * @description Tells entries apart, e.g. a prompt name. A note without a name gets a unique one.
+             * @default
+             */
+            name: string;
+            /**
+             * Version
+             * @description Model or prompt version. A new version is stored beside the old one.
+             * @default
+             */
+            version: string;
+            /**
+             * Content
+             * @description Readable text.
+             */
+            content?: string | null;
+            /**
+             * Data
+             * @description Structured result, at most 1 MB of JSON.
+             */
+            data?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Provenance
+             * @description Prompt, settings, job or tool version, at most 1 MB of JSON.
+             */
+            provenance?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Embedding
+             * @description Optional vector of any size.
+             */
+            embedding?: number[] | null;
+            /**
+             * Expected Updated At
+             * @description The entry's `updated_at` as last read. If the entry changed since, the answer is 409. Required to change an existing entry with source `user`.
+             */
+            expected_updated_at?: string | null;
+        };
+        /** MetadataEntrySearchResponse */
+        MetadataEntrySearchResponse: {
+            /** Entries */
+            entries: components["schemas"]["MetadataEntry"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Has More */
+            has_more: boolean;
+        };
+        /** MetadataEntrySet */
+        MetadataEntrySet: {
+            /** Kind */
+            kind: string;
+            /** Source */
+            source: string;
+            /** Version */
+            version: string;
+            /**
+             * Names
+             * @description Up to 20 names; empty for entries with source `user`.
+             */
+            names: string[];
+            /** Entries */
+            entries: number;
+            /** Photos */
+            photos: number;
+            /** Embeddings */
+            embeddings: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MetadataEntrySummaryResponse */
+        MetadataEntrySummaryResponse: {
+            /** Sets */
+            sets: components["schemas"]["MetadataEntrySet"][];
+        };
+        /** MetadataSimilarMatch */
+        MetadataSimilarMatch: {
+            /** Entry Id */
+            entry_id: number;
+            /** Image Id */
+            image_id: number;
+            /** File Path */
+            file_path?: string | null;
+            /**
+             * Similarity
+             * @description Cosine similarity, -1 to 1.
+             */
+            similarity: number;
+        };
+        /**
+         * MetadataSimilarRequest
+         * @description Give `entry_id`, or `embedding` with `source` and, when used, `name` and `version`.
+         */
+        MetadataSimilarRequest: {
+            /** Entry Id */
+            entry_id?: number | null;
+            /** Embedding */
+            embedding?: number[] | null;
+            /**
+             * Kind
+             * @default embedding
+             */
+            kind: string;
+            /** Source */
+            source?: string | null;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+            /**
+             * Limit
+             * @default 20
+             */
+            limit: number;
+        };
+        /** MetadataSimilarResponse */
+        MetadataSimilarResponse: {
+            /** Matches */
+            matches: components["schemas"]["MetadataSimilarMatch"][];
         };
         /**
          * NeighborInfo
@@ -10756,6 +11184,582 @@ export interface operations {
             };
             /** @description Not Found - Resource not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_image_metadata_api_images__image_id__metadata_get: {
+        parameters: {
+            query?: {
+                /** @description Only this kind */
+                kind?: string | null;
+                /** @description Only this source */
+                source?: string | null;
+                include_data?: boolean;
+            };
+            header?: never;
+            path: {
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntryListResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_image_metadata_api_images__image_id__metadata_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataEntryPutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntry"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict - the entry exists already or was changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_metadata_api_metadata_get: {
+        parameters: {
+            query?: {
+                /** @description Only this kind */
+                kind?: string | null;
+                /** @description Only this source */
+                source?: string | null;
+                name?: string | null;
+                version?: string | null;
+                /** @description Part of the content, any case */
+                text?: string | null;
+                /** @description JSON object that the data must contain, e.g. {"label": "owl"} */
+                contains?: string | null;
+                include_data?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntrySearchResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_metadata_summary_api_metadata_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntrySummaryResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    put_metadata_batch_api_metadata_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataEntryBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntryBatchResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    find_similar_metadata_api_metadata_similar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataSimilarRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataSimilarResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_metadata_entry_api_metadata__entry_id__get: {
+        parameters: {
+            query?: {
+                include_embedding?: boolean;
+            };
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntry"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_metadata_entry_api_metadata__entry_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Delete only if the entry still has this updated_at */
+                expected_updated_at?: string | null;
+            };
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntryDeleteResponse"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict - the entry exists already or was changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Service Unavailable - Runner not initialized */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    patch_metadata_entry_api_metadata__entry_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataEntryPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetadataEntry"];
+                };
+            };
+            /** @description Bad Request - Invalid input parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found - Resource not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict - the entry exists already or was changed since it was read */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
