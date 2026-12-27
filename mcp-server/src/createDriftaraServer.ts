@@ -2,6 +2,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
+import { SERVER_ICONS } from "./icon.js";
 import { DISPATCH, DRIFTARA, EXECUTE, RESOLVE, SEARCH, SSE_STATUS } from "./names.js";
 import { DRIFTARA_VERSION, DriftaraService, envelopeImages, withDispatchWarning, type DriftaraRuntime } from "./driftara/service.js";
 import { SOURCES } from "./driftara/types.js";
@@ -142,7 +143,10 @@ export function createDriftaraServer(
 ): { server: Server; toolDefs: ToolDef[]; service: DriftaraService } {
     const service = options.service ?? new DriftaraService(options.runtime ?? {});
     const toolDefs = listToolDefs();
-    const server = new Server({ name: options.serverName ?? DRIFTARA, version: DRIFTARA_VERSION }, { capabilities: { tools: {} } });
+    const server = new Server(
+        { name: options.serverName ?? DRIFTARA, version: DRIFTARA_VERSION, icons: SERVER_ICONS },
+        { capabilities: { tools: {} } },
+    );
 
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolDefs }));
 

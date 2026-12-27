@@ -13,6 +13,7 @@ Chronological record of wiki maintenance activities. Newest entries first.
 
 ## 2026-12
 
+- 2026-12-26: updated — `technical/DRIFTARA_MCP.md`: the server sends its icon (isgal-nql07).
 - 2026-12-26: updated — `technical/DRIFTARA_MCP.md`: new section "One shared server behind a local gateway", and `driftara --version`.
 - 2026-12-18: updated — `architecture/backup-feature.md`: new section "Content check of new copies" (isgal-oq4zd).
 - 2026-12-18: reorganized — the GPUI viewer spike moved to a separate private repository with `native/`; [spec](specs/gpui-viewer-spike/spec.md) and [tasks](specs/gpui-viewer-spike/tasks.md) are now pointer pages. Index entry in [README.md](README.md) updated.

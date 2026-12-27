@@ -60,6 +60,20 @@ test("the headers alone decide who gets in", async () => {
     assert.equal(await status("/healthCheck", { Host: "example.com" }, "GET"), 421);
 });
 
+test("a client gets the icon, embedded and small enough for the menu of a gateway", async () => {
+    const client = await connect();
+    const icons = client.getServerVersion()?.icons ?? [];
+    await client.close();
+    assert.equal(icons.length, 1);
+    assert.deepEqual(Object.keys(icons[0]).sort(), ["mimeType", "src"]);
+    const [head, data] = icons[0].src.split(",");
+    assert.equal(head, "data:image/png;base64");
+    const png = Buffer.from(data, "base64");
+    assert.equal(png.subarray(0, 8).toString("latin1"), "\x89PNG\r\n\x1a\n");
+    assert.ok(png.length <= 64 * 1024);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32, 32]);
+});
+
 test("two clients work at the same time, each with its own answers", async () => {
     const [a, b] = await Promise.all([connect(), connect()]);
     assert.equal(a.getServerVersion()?.name, SHARED_DRIFTARA);
