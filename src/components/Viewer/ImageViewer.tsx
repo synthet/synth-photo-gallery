@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { X, Star, FileText, Edit2, Trash2, Save, RotateCcw, AlertTriangle, FolderOpen, Tag, Loader2, Crosshair, Scan, Eye } from 'lucide-react';
 import styles from './ImageViewer.module.css';
 import { AFReticleOverlay } from '../Shared/AFReticleOverlay';
+import { CustomMetadataPanel } from './CustomMetadataPanel';
 import { SimilarSearchDrawer } from './SimilarSearchDrawer';
 import { ConfirmDialog } from '../Shared/ConfirmDialog';
 import { BirdBoxOverlay } from '../Shared/BirdBoxOverlay';
@@ -1267,6 +1268,7 @@ export const ImageViewer: React.FC<ImageViewerProps> = ({
                 {!readOnlyFilesystemMode && <ReviewPanel image={image} src={src}
                     previous={currentIndex > 0 && allImages?.[currentIndex]?.id === image.id
                         ? allImages[currentIndex - 1] : undefined} />}
+                {!readOnlyFilesystemMode && <CustomMetadataPanel imageId={image.id} />}
 
                 <div>
                     <h2 style={{ fontSize: '1.2em', margin: '0 0 10px 0', wordBreak: 'break-all' }}>{image.file_name}</h2>

@@ -5,6 +5,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 ## [Unreleased]
 
 ### Added
+- **Custom metadata in the photo viewer**: a new collapsed panel shows everything the backend stores for a photo, such as LLM output and complete EXIF, and lets you add, edit and delete your own notes and a description. If an entry changed elsewhere, your text stays and the panel says so. Needs a backend with the custom metadata API.
 - **One driftara for all MCP clients**: driftara can run as a local HTTP server (`synth-photo-gallery-mcp`) that a gateway on the same PC starts once and all clients share. Without the new settings nothing changes: each client still starts its own copy. `driftara --version` prints the version.
 - **Icon of the MCP server**: driftara sends its icon to MCP clients, so a client or a gateway menu that shows server icons can show it.
 - **Backup checks each copy**: Every photo and sidecar a backup copies is read back and compared with its original before it gets its final name and its place in the manifest. A copy that differs is made once more; if it differs again, the photo is reported by name and nothing is left on the drive.
@@ -15,6 +16,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 - **Start Backup says why it is off**: While the button is disabled, the Backup window shows the reason and how many photos it has found on the drive. After you save new drive settings, the old plan is no longer shown.
 
 ### Fixed
+- **Browser version, backend calls**: every call to a backend address with more than one part, such as `/images/7/evidence`, went to a wrong address and failed. Repeated query parameters are kept apart now too.
 - **Photo preview**: closing or leaving a RAW photo while its preview is still being rotated no longer replaces the next photo's preview.
 - **Old backup plan after a settings change**: If you saved new drive settings while the drive was still being checked, the old plan could come back and be started. The window now uses only the latest check, also when you switch drives or close the window while settings are being saved.
 - **Failed drive checks were hidden**: If the check before a backup fails, the window now shows the error and the backup can't be started.

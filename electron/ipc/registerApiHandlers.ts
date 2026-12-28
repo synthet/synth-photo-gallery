@@ -2,6 +2,7 @@ import path from 'path';
 import type { IpcMain } from 'electron';
 import type { ApiService } from '../apiService';
 import type { BackendConnectionMonitor } from '../backendConnection';
+import type { UserEntryKind } from '../metadataTypes';
 import { resolveSortOptions } from '../scoringModels';
 import * as db from '../db';
 import { wrapIpcHandler } from './wrapIpcHandler';
@@ -130,6 +131,21 @@ export function registerApiHandlers(deps: ApiHandlersDeps): void {
             throw e;
         }
     }));
+
+    ipcMain.handle('api:metadata-list', wrapIpcHandler(async (_, imageId: number) =>
+        await apiService.listImageMetadata(imageId)));
+
+    ipcMain.handle('api:metadata-get', wrapIpcHandler(async (_, entryId: number) =>
+        await apiService.getMetadataEntry(entryId)));
+
+    ipcMain.handle('api:metadata-add', wrapIpcHandler(async (_, imageId: number, kind: UserEntryKind, content: string) =>
+        await apiService.addUserMetadata(imageId, kind, content)));
+
+    ipcMain.handle('api:metadata-update', wrapIpcHandler(async (_, entryId: number, content: string, updatedAt: string) =>
+        await apiService.updateMetadataEntry(entryId, content, updatedAt)));
+
+    ipcMain.handle('api:metadata-delete', wrapIpcHandler(async (_, entryId: number, updatedAt: string) =>
+        await apiService.deleteMetadataEntry(entryId, updatedAt)));
 
     ipcMain.handle('api:scoring-start', wrapIpcHandler(async (_, opts) => {
         return await apiService.startScoring(opts);

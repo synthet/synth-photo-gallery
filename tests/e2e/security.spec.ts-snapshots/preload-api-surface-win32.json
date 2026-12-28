@@ -100,10 +100,12 @@
   ],
   "nested": {
     "api": [
+      "addUserMetadata",
       "applyAgentCullCandidates",
       "approveAgentCullGroup",
       "cancelJob",
       "deleteApprovedAgentCullCandidates",
+      "deleteMetadataEntry",
       "fixImageMetadata",
       "getAgentCullGroup",
       "getAgentCullGroups",
@@ -112,6 +114,7 @@
       "getConnectionStatus",
       "getJobDetail",
       "getJobsQueue",
+      "getMetadataEntry",
       "getRecentJobs",
       "getScopeTree",
       "getScoringSortOptions",
@@ -122,6 +125,7 @@
       "getTaggingStatus",
       "healthCheck",
       "isAvailable",
+      "listImageMetadata",
       "propagateTags",
       "reconnect",
       "rejectAgentCullGroup",
@@ -138,7 +142,8 @@
       "stopTagging",
       "submitPipeline",
       "tagSingleImage",
-      "updateImagePickStatus"
+      "updateImagePickStatus",
+      "updateMetadataEntry"
     ]
   }
 }

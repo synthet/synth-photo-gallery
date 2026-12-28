@@ -1521,6 +1521,291 @@
       "notes": []
     },
     {
+      "action_id": "ipc.api.metadata-add",
+      "source": "ipc",
+      "category": "ipc.api",
+      "title": "api: metadata add",
+      "description": "Electron IPC channel 'api:metadata-add', window.electron.addUserMetadata() in the renderer (registerApiHandlers.ts).",
+      "tags": [
+        "add",
+        "api",
+        "ipc",
+        "metadata",
+        "user"
+      ],
+      "aliases": [
+        "api:metadata-add"
+      ],
+      "intent_examples": [
+        "add a note to an image"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "note",
+              "description"
+            ]
+          },
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "imageId",
+          "kind",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "tier": "write",
+      "native_dry_run": false,
+      "executor": {
+        "kind": "ipc",
+        "channel": "api:metadata-add",
+        "params": [
+          {
+            "name": "imageId"
+          },
+          {
+            "name": "kind"
+          },
+          {
+            "name": "content"
+          }
+        ],
+        "wrapped": true,
+        "file": "electron/ipc/registerApiHandlers.ts"
+      },
+      "legacy_tool_name": null,
+      "canonical_docs": [
+        "docs/technical/DRIFTARA_MCP.md"
+      ],
+      "notes": []
+    },
+    {
+      "action_id": "ipc.api.metadata-delete",
+      "source": "ipc",
+      "category": "ipc.api",
+      "title": "api: metadata delete",
+      "description": "Electron IPC channel 'api:metadata-delete', window.electron.deleteMetadataEntry() in the renderer (registerApiHandlers.ts).",
+      "tags": [
+        "api",
+        "delete",
+        "entry",
+        "ipc",
+        "metadata"
+      ],
+      "aliases": [
+        "api:metadata-delete"
+      ],
+      "intent_examples": [],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "tier": "destructive",
+      "native_dry_run": false,
+      "executor": {
+        "kind": "ipc",
+        "channel": "api:metadata-delete",
+        "params": [
+          {
+            "name": "entryId"
+          },
+          {
+            "name": "updatedAt"
+          }
+        ],
+        "wrapped": true,
+        "file": "electron/ipc/registerApiHandlers.ts"
+      },
+      "legacy_tool_name": null,
+      "canonical_docs": [
+        "docs/technical/DRIFTARA_MCP.md"
+      ],
+      "notes": [
+        "Deletes one custom metadata entry; it can't be restored."
+      ]
+    },
+    {
+      "action_id": "ipc.api.metadata-get",
+      "source": "ipc",
+      "category": "ipc.api",
+      "title": "api: metadata get",
+      "description": "Electron IPC channel 'api:metadata-get', window.electron.getMetadataEntry() in the renderer (registerApiHandlers.ts).",
+      "tags": [
+        "api",
+        "entry",
+        "get",
+        "ipc",
+        "metadata"
+      ],
+      "aliases": [
+        "api:metadata-get"
+      ],
+      "intent_examples": [],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "entryId"
+        ],
+        "additionalProperties": false
+      },
+      "tier": "read",
+      "native_dry_run": false,
+      "executor": {
+        "kind": "ipc",
+        "channel": "api:metadata-get",
+        "params": [
+          {
+            "name": "entryId"
+          }
+        ],
+        "wrapped": true,
+        "file": "electron/ipc/registerApiHandlers.ts"
+      },
+      "legacy_tool_name": null,
+      "canonical_docs": [
+        "docs/technical/DRIFTARA_MCP.md"
+      ],
+      "notes": []
+    },
+    {
+      "action_id": "ipc.api.metadata-list",
+      "source": "ipc",
+      "category": "ipc.api",
+      "title": "api: metadata list",
+      "description": "Electron IPC channel 'api:metadata-list', window.electron.listImageMetadata() in the renderer (registerApiHandlers.ts).",
+      "tags": [
+        "api",
+        "image",
+        "ipc",
+        "list",
+        "metadata"
+      ],
+      "aliases": [
+        "api:metadata-list"
+      ],
+      "intent_examples": [
+        "show notes and model output of an image"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "imageId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "imageId"
+        ],
+        "additionalProperties": false
+      },
+      "tier": "read",
+      "native_dry_run": false,
+      "executor": {
+        "kind": "ipc",
+        "channel": "api:metadata-list",
+        "params": [
+          {
+            "name": "imageId"
+          }
+        ],
+        "wrapped": true,
+        "file": "electron/ipc/registerApiHandlers.ts"
+      },
+      "legacy_tool_name": null,
+      "canonical_docs": [
+        "docs/technical/DRIFTARA_MCP.md"
+      ],
+      "notes": []
+    },
+    {
+      "action_id": "ipc.api.metadata-update",
+      "source": "ipc",
+      "category": "ipc.api",
+      "title": "api: metadata update",
+      "description": "Electron IPC channel 'api:metadata-update', window.electron.updateMetadataEntry() in the renderer (registerApiHandlers.ts).",
+      "tags": [
+        "api",
+        "entry",
+        "ipc",
+        "metadata",
+        "update"
+      ],
+      "aliases": [
+        "api:metadata-update"
+      ],
+      "intent_examples": [],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "entryId": {
+            "type": "number"
+          },
+          "content": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entryId",
+          "content",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "tier": "write",
+      "native_dry_run": false,
+      "executor": {
+        "kind": "ipc",
+        "channel": "api:metadata-update",
+        "params": [
+          {
+            "name": "entryId"
+          },
+          {
+            "name": "content"
+          },
+          {
+            "name": "updatedAt"
+          }
+        ],
+        "wrapped": true,
+        "file": "electron/ipc/registerApiHandlers.ts"
+      },
+      "legacy_tool_name": null,
+      "canonical_docs": [
+        "docs/technical/DRIFTARA_MCP.md"
+      ],
+      "notes": []
+    },
+    {
       "action_id": "ipc.api.pipeline-retry",
       "source": "ipc",
       "category": "ipc.api",

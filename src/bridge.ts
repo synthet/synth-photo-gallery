@@ -72,6 +72,19 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     return data as T;
 }
 
+async function send<T>(method: 'PUT' | 'PATCH', path: string, body: unknown): Promise<T> {
+    const res = await fetch(BASE + path, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw new Error(`${method} ${path} failed (${res.status}): ${text}`);
+    }
+    return await res.json() as T;
+}
+
 async function del<T>(path: string): Promise<T> {
     const res = await fetch(BASE + path, { method: 'DELETE' });
     if (!res.ok) {
@@ -167,6 +180,11 @@ const FOLDER_API_STUB: Window['electron']['api'] = {
     }),
     getCullingAnalytics: async () => ({ scope: 'library', error: 'folder mode' }),
     getStackAnalytics: async () => ({ scope: 'stack', error: 'folder mode' }),
+    listImageMetadata: () => Promise.reject(new Error('Not available in folder mode')),
+    getMetadataEntry: () => Promise.reject(new Error('Not available in folder mode')),
+    addUserMetadata: () => Promise.reject(new Error('Not available in folder mode')),
+    updateMetadataEntry: () => Promise.reject(new Error('Not available in folder mode')),
+    deleteMetadataEntry: () => Promise.reject(new Error('Not available in folder mode')),
     startScoring: async () => ({ success: false, message: 'folder mode' }),
     stopScoring: async () => ({ success: false, message: 'folder mode' }),
     getScoringStatus: async () => ({
@@ -561,6 +579,15 @@ function createHttpBridge(): Window['electron'] {
                 }),
             getStackAnalytics: (stackId: number) =>
                 get<Record<string, unknown>>(`/backend/analytics/stacks/${stackId}`),
+
+            listImageMetadata: (imageId) => get(`/backend/images/${imageId}/metadata`),
+            getMetadataEntry: (entryId) => get(`/backend/metadata/${entryId}`, undefined, { rawJson: true }),
+            addUserMetadata: (imageId, kind, content) =>
+                send('PUT', `/backend/images/${imageId}/metadata`, { kind, source: 'user', content }),
+            updateMetadataEntry: (entryId, content, updatedAt) =>
+                send('PATCH', `/backend/metadata/${entryId}`, { content, expected_updated_at: updatedAt }),
+            deleteMetadataEntry: (entryId, updatedAt) =>
+                del(`/backend/metadata/${entryId}?expected_updated_at=${encodeURIComponent(updatedAt)}`),
 
             startScoring: (opts) => post('/backend/scoring/start', opts),
             stopScoring: () => post('/backend/scoring/stop'),

@@ -73,6 +73,47 @@ describe('server /gallery-api contract envelope', () => {
     }
   });
 
+  it('forwards method, address, query and body to the backend, and its error status back', async () => {
+    const seen: unknown[] = [];
+    const upstream = createServer((req, response) => {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        seen.push([req.method, req.url, body ? JSON.parse(body) : null]);
+        response.writeHead(req.method === 'PATCH' ? 409 : 200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ detail: 'changed' }));
+      });
+    });
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+    const address = upstream.address();
+    if (!address || typeof address === 'string') throw new Error('Invalid upstream address');
+    const app = createServerApp({ dbModule: asDbModule(createDbMock()), apiService: asApiService(createApiServiceMock()),
+      appConfig: {}, configPath: '/tmp/nope.json', backendBaseUrl: `http://127.0.0.1:${address.port}` });
+    const proxy = await new Promise<Server>(resolve => { const value = app.listen(0, '127.0.0.1', () => resolve(value)); });
+    try {
+      const target = proxy.address();
+      if (!target || typeof target === 'string') throw new Error('Invalid proxy address');
+      const call = (method: string, path: string, body?: unknown) =>
+        fetch(`http://127.0.0.1:${target.port}/gallery-api/backend${path}`, {
+          method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+        });
+      await call('GET', '/images/7/metadata?kind=note&kind=a%26b');
+      await call('PUT', '/images/7/metadata', { content: 'x' });
+      const conflict = await call('PATCH', '/metadata/3', { content: 'y' });
+      await call('DELETE', '/metadata/a%2Fb?expected_updated_at=2026-12-27T10%3A00%3A00%2B00%3A00');
+      expect(conflict.status).toBe(409);
+      await expect(conflict.json()).resolves.toEqual({ detail: 'changed' });
+      expect(seen).toEqual([
+        ['GET', '/api/images/7/metadata?kind=note&kind=a%26b', null],
+        ['PUT', '/api/images/7/metadata', { content: 'x' }],
+        ['PATCH', '/api/metadata/3', { content: 'y' }],
+        ['DELETE', '/api/metadata/a%2Fb?expected_updated_at=2026-12-27T10%3A00%3A00%2B00%3A00', null],
+      ]);
+    } finally {
+      await Promise.all([new Promise<void>(resolve => proxy.close(() => resolve())), new Promise<void>(resolve => upstream.close(() => resolve()))]);
+    }
+  });
+
   beforeEach(async () => {
     const dbMock = createDbMock();
     dbMock.getImageCount.mockResolvedValue(42);

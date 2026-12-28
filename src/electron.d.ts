@@ -298,6 +298,14 @@ declare global {
                 }) => Promise<Record<string, unknown>>;
                 updateImagePickStatus?: (imageId: number, pickStatus: -1 | 0 | 1) => Promise<Record<string, unknown>>;
 
+                // Custom metadata
+                listImageMetadata: (imageId: number) => Promise<import('../electron/metadataTypes').MetadataEntryList>;
+                getMetadataEntry: (entryId: number) => Promise<import('../electron/metadataTypes').MetadataEntry>;
+                addUserMetadata: (imageId: number, kind: import('../electron/metadataTypes').UserEntryKind, content: string) => Promise<import('../electron/metadataTypes').MetadataEntry>;
+                /** `updatedAt` is the entry's last read `updated_at`, unchanged. */
+                updateMetadataEntry: (entryId: number, content: string, updatedAt: string) => Promise<import('../electron/metadataTypes').MetadataEntry>;
+                deleteMetadataEntry: (entryId: number, updatedAt: string) => Promise<Record<string, unknown>>;
+
                 // Scoring
                 startScoring: (opts: BackendScoringStartRequest) => Promise<BackendApiResponse>;
                 stopScoring: () => Promise<BackendApiResponse>;
