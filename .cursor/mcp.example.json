@@ -10,14 +10,14 @@
       "cwd": "${workspaceFolder:synth-photo-gallery}"
     },
     "llmwiki-ro-core": {
-      "_comment": "Shared evidence-bound LLM Wiki (read/search). Skill: .cursor/skills/llm-wiki/SKILL.md. Root: D:/Projects/synthet-llm-wiki",
+      "_comment": "Shared evidence-bound LLM Wiki (read/search). Skill: .cursor/skills/llm-wiki/SKILL.md. Root: D:/Projects/synth-agent-wiki",
       "command": "uv",
       "args": [
         "run",
         "--project",
-        "D:/Projects/synthet-llm-wiki",
+        "D:/Projects/synth-agent-wiki",
         "python",
-        "D:/Projects/synthet-llm-wiki/scripts/run_llmwiki_mcp.py"
+        "D:/Projects/synth-agent-wiki/scripts/run_llmwiki_mcp.py"
       ]
     }
   },
