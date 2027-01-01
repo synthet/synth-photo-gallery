@@ -21,6 +21,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 - **Old backup plan after a settings change**: If you saved new drive settings while the drive was still being checked, the old plan could come back and be started. The window now uses only the latest check, also when you switch drives or close the window while settings are being saved.
 - **Failed drive checks were hidden**: If the check before a backup fails, the window now shows the error and the backup can't be started.
 - **Unreadable files treated as missing**: On a numbered drive, the check now tries again when it can't read a file, then stops and names it. Before, the photo was left out of the plan and could be copied again.
+- **Broken `environment.json`**: if this file is empty or not valid JSON, the gallery now ignores it with a warning in the log and keeps the settings of `config.json`. Before, both were lost and no folders were shown.
 
 ## [7.34.0] — 2026-12-15
 
