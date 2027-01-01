@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'http';
-import { createServer } from 'http';
+import { createServer, request } from 'http';
 import * as db from '../electron/db';
 import type { ApiService } from '../electron/apiService';
 import { createServerApp } from './index';
@@ -109,6 +109,45 @@ describe('server /gallery-api contract envelope', () => {
         ['PATCH', '/api/metadata/3', { content: 'y' }],
         ['DELETE', '/api/metadata/a%2Fb?expected_updated_at=2026-12-27T10%3A00%3A00%2B00%3A00', null],
       ]);
+    } finally {
+      await Promise.all([new Promise<void>(resolve => proxy.close(() => resolve())), new Promise<void>(resolve => upstream.close(() => resolve()))]);
+    }
+  });
+
+  it('refuses dot segments in a backend address, also encoded, and never calls the backend', async () => {
+    const seen: unknown[] = [];
+    const upstream = createServer((req, response) => {
+      seen.push(req.url);
+      response.end('{}');
+    });
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+    const address = upstream.address();
+    if (!address || typeof address === 'string') throw new Error('Invalid upstream address');
+    const app = createServerApp({ dbModule: asDbModule(createDbMock()), apiService: asApiService(createApiServiceMock()),
+      appConfig: {}, configPath: '/tmp/nope.json', backendBaseUrl: `http://127.0.0.1:${address.port}` });
+    const proxy = await new Promise<Server>(resolve => { const value = app.listen(0, '127.0.0.1', () => resolve(value)); });
+    try {
+      const target = proxy.address();
+      if (!target || typeof target === 'string') throw new Error('Invalid proxy address');
+      // Not fetch: it resolves dot segments itself, so the proxy would never see them.
+      const status = (path: string) => new Promise<number | undefined>((resolve, reject) => {
+        request({ host: '127.0.0.1', port: target.port, path: `/gallery-api/backend${path}`, agent: false }, (response) => {
+          response.resume();
+          response.on('end', () => resolve(response.statusCode));
+        }).on('error', reject).end();
+      });
+      const refused = [
+        '/../openapi.json', '/%2e%2e/openapi.json', '/%2E%2E/openapi.json', '/.%2e/openapi.json',
+        '/./images', '/%2e/images', '/images/%2e%2e/%2e%2e/openapi.json', '/images/..',
+        '/..%2Fopenapi.json', '/images%2F..%2F..%2Fopenapi.json', '/..%5Copenapi.json',
+      ];
+      const answers: unknown[] = [];
+      for (const path of refused) answers.push([path, await status(path)]);
+      expect({ answers, seen }).toEqual({ answers: refused.map(path => [path, 400]), seen: [] });
+
+      // Dots inside a name are no dot segment.
+      expect(await status('/files/a..b/.hidden/...')).toBe(200);
+      expect(seen).toEqual(['/api/files/a..b/.hidden/...']);
     } finally {
       await Promise.all([new Promise<void>(resolve => proxy.close(() => resolve())), new Promise<void>(resolve => upstream.close(() => resolve()))]);
     }
