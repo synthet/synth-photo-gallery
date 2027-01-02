@@ -125,14 +125,19 @@ export function loadAppConfig(configPath: string): NormalizedAppConfig {
             : {};
         const base: JsonRecord = isRecord(baseRaw) ? baseRaw : {};
         const envPath = path.resolve(path.dirname(configPath), 'environment.json');
-        const envRaw = fs.existsSync(envPath)
-            ? JSON.parse(fs.readFileSync(envPath, 'utf8'))
-            : {};
+        let envRaw: unknown = {};
+        try {
+            if (fs.existsSync(envPath)) envRaw = JSON.parse(fs.readFileSync(envPath, 'utf8'));
+        } catch (e) {
+            // Not the text of a JSON error: it can quote the file, which may hold a password.
+            const reason = e instanceof SyntaxError ? 'it is not valid JSON' : String(e);
+            console.warn(`${envPath} was ignored: ${reason}`);
+        }
         const env: JsonRecord = isRecord(envRaw) ? envRaw : {};
         const merged = deepMergeConfig(base, env);
         return normalizeAppConfig(merged);
     } catch (e) {
-        console.error('Failed to load config.json / environment.json:', e);
+        console.error('Failed to load config.json:', e);
     }
     return normalizeAppConfig({});
 }
