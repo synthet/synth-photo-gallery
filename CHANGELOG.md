@@ -17,6 +17,7 @@ All notable changes to **Driftara Gallery** (`image-scoring-gallery`) will be do
 
 ### Fixed
 - **Browser version, backend calls**: every call to a backend address with more than one part, such as `/images/7/evidence`, went to a wrong address and failed. Repeated query parameters are kept apart now too.
+- **Browser version, addresses outside the backend API**: a backend address with a `.` or `..` part, also encoded, is now refused with error 400. Before, it could reach backend pages outside `/api`.
 - **Photo preview**: closing or leaving a RAW photo while its preview is still being rotated no longer replaces the next photo's preview.
 - **Old backup plan after a settings change**: If you saved new drive settings while the drive was still being checked, the old plan could come back and be started. The window now uses only the latest check, also when you switch drives or close the window while settings are being saved.
 - **Failed drive checks were hidden**: If the check before a backup fails, the window now shows the error and the backup can't be started.

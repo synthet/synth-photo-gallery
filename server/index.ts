@@ -397,6 +397,11 @@ export function createServerApp(deps: ServerDeps) {
     router.all('/backend/*path', wrap(async (req, res) => {
         // Express 5 gives a wildcard as an array of decoded segments.
         const segments = (req.params as unknown as { path: string[] }).path;
+        // new URL() would resolve a dot segment and leave /api; the backend may do so after an encoded slash.
+        if (segments.some((segment) => segment.split(/[\\/]/).some((part) => part === '.' || part === '..'))) {
+            fail(res, 'Invalid backend address: . and .. are not allowed', 400);
+            return;
+        }
         const targetUrl = new URL(`/api/${segments.map(encodeURIComponent).join('/')}`, backendBaseUrl);
         // As it came, so that a repeated parameter stays repeated.
         targetUrl.search = new URL(req.originalUrl, backendBaseUrl).search;
